@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"keelauth/internal/authlog"
 	"net/http"
 	"strings"
 )
@@ -59,12 +60,19 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 	if !ValidUserName(name) || name == BindAccount || req.Password == "" {
 		return nil, badLogin
 	}
+	via := "keel"
+	if key != nil {
+		via = key.Name
+	}
+	rec := func(why string) { s.logLogin(authlog.Verify, name, r.RemoteAddr, via, why) }
 	if s.sessions.blocked(name, now) {
+		rec(authlog.Locked)
 		return nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
 	}
 	u, err := s.Eng.User(name)
 	if err != nil {
 		s.sessions.fail(name, now)
+		rec(authlog.NoAccount)
 		return nil, badLogin
 	}
 	ok, err := s.Eng.CheckPassword(name, req.Password)
@@ -74,19 +82,23 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 	if !ok {
 		s.sessions.fail(name, now)
 		s.Log.Printf("verify %s for %s: wrong password", name, who)
+		rec(authlog.BadPassword)
 		return nil, badLogin
 	}
 	if !u.Enabled {
+		rec(authlog.Disabled)
 		return nil, coded(http.StatusUnauthorized, "disabled", "this account is disabled")
 	}
 	if consumer := consumerOfSync(c); c.Kind == "sync" && !s.allowed(name, consumer) {
 		s.Log.Printf("verify %s for %s: not in its group", name, who)
+		rec(authlog.NotAllowed)
 		return nil, coded(http.StatusForbidden, "not_allowed", "this account may not use this service")
 	}
 	asked := s.totpNeeded(name)
 	self := key != nil && key.SelfService // its front end can send the person to finish setting up (selfservice.go)
 	if !asked && key != nil && key.RequireTOTP && !self {
 		s.Log.Printf("verify %s for %s: no authenticator app", name, who)
+		rec(authlog.NoTOTP)
 		return nil, coded(http.StatusForbidden, "totp_not_set", "set up an authenticator app on keelAuth's page first")
 	}
 	if asked {
@@ -96,11 +108,13 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 		if !s.totpCheck(name, req.Code) {
 			s.sessions.fail(name, now)
 			s.Log.Printf("verify %s for %s: wrong code", name, who)
+			rec(authlog.BadCode)
 			return nil, coded(http.StatusUnauthorized, "bad_code", "the code is wrong")
 		}
 	}
 	if s.initialExpired(name) {
 		s.Log.Printf("verify %s for %s: initial password expired", name, who)
+		rec(authlog.Expired)
 		return nil, coded(http.StatusForbidden, "password_expired", "this initial password has expired: ask the administrator for a new one")
 	}
 	if self && len(s.selfNeeds(name, key)) > 0 {
@@ -109,11 +123,86 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 	}
 	s.sessions.ok(name)
 	s.Log.Printf("verify %s for %s: ok", name, who)
+	rec("")
 	out := verifyOut{Name: u.Name, DisplayName: u.DisplayName, Groups: u.Groups, TOTP: asked, TOTPSetAt: s.totpSetAt(u.Name)}
 	if out.Groups == nil {
 		out.Groups = []string{}
 	}
 	if key != nil && len(key.Features) > 0 {
+		out.Features = s.featureValues(u.Name, key.Features)
+	}
+	if d := s.State().Users[name]; d != nil {
+		out.MustChange, out.SetAt = d.MustChange, d.SetAt
+	}
+	return out, nil
+}
+
+// POST /v1/sync/verify/code (docs/02 section 9.7): the authenticator's code alone, no
+// password. For a gateway that already knows who is asking by something else it holds and
+// wants the second factor on top: a phone paired by a ticket that one of the person's own
+// enrolled computers asked for. Only a key that passes nobody without an authenticator and
+// acts for the people themselves (require_totp and self_service: the gateway's) may ask; a
+// code is six digits, so wrong ones count on the same counter as wrong passwords (five,
+// then a wait), and the gateway asks only after its own proof held.
+func (s *Server) postSyncVerifyCode(r *http.Request) (any, error) {
+	var req struct {
+		Name string `json:"name"`
+		Code string `json:"code"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	c := caller(r)
+	key := s.syncKeyOf(c)
+	if key == nil || !key.RequireTOTP || !key.SelfService {
+		return nil, coded(http.StatusForbidden, "not_self_service", "only a sync key with require_totp and self_service may check a code alone")
+	}
+	name := strings.ToLower(strings.TrimSpace(req.Name))
+	now := s.now()
+	badCode := coded(http.StatusUnauthorized, "bad_code", "the code is wrong")
+	if !ValidUserName(name) || name == BindAccount || strings.TrimSpace(req.Code) == "" {
+		return nil, badCode
+	}
+	rec := func(why string) { s.logLogin(authlog.Verify, name, r.RemoteAddr, key.Name, why) }
+	if s.sessions.blocked(name, now) {
+		rec(authlog.Locked)
+		return nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
+	}
+	u, err := s.Eng.User(name)
+	if err != nil {
+		s.sessions.fail(name, now)
+		rec(authlog.NoAccount)
+		return nil, badCode
+	}
+	if !u.Enabled {
+		rec(authlog.Disabled)
+		return nil, coded(http.StatusUnauthorized, "disabled", "this account is disabled")
+	}
+	if !s.allowed(name, consumerOfSync(c)) {
+		rec(authlog.NotAllowed)
+		return nil, coded(http.StatusForbidden, "not_allowed", "this account may not use this service")
+	}
+	if !s.totpNeeded(name) {
+		rec(authlog.NoTOTP)
+		return nil, coded(http.StatusForbidden, "totp_not_set", "no authenticator app is set up")
+	}
+	if !s.totpCheck(name, req.Code) {
+		s.sessions.fail(name, now)
+		s.Log.Printf("verify code %s for sync key %s: wrong code", name, key.Name)
+		rec(authlog.BadCode)
+		return nil, badCode
+	}
+	if len(s.selfNeeds(name, key)) > 0 {
+		return nil, coded(http.StatusForbidden, "setup_needed", "the password or the authenticator app is still to be set up (POST /v1/sync/self says which)")
+	}
+	s.sessions.ok(name)
+	s.Log.Printf("verify code %s for sync key %s: ok", name, key.Name)
+	rec("")
+	out := verifyOut{Name: u.Name, DisplayName: u.DisplayName, Groups: u.Groups, TOTP: true, TOTPSetAt: s.totpSetAt(u.Name)}
+	if out.Groups == nil {
+		out.Groups = []string{}
+	}
+	if len(key.Features) > 0 {
 		out.Features = s.featureValues(u.Name, key.Features)
 	}
 	if d := s.State().Users[name]; d != nil {

@@ -3,7 +3,10 @@ package ldap
 import (
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"os"
+	"slices"
+	"sort"
 
 	"io"
 	"net"
@@ -296,6 +299,10 @@ func TestBindAndSearch(t *testing.T) {
 func TestDeviceTokenAndThrottle(t *testing.T) {
 	cl, s := newClient(t)
 	defer cl.c.Close()
+	var seen []string // the login record's view
+	s.Audit = func(name, addr string, ok bool, why string) {
+		seen = append(seen, fmt.Sprint(name, " ", addr, " ", ok, " ", why))
+	}
 	if code, _ := cl.bind("dn=token", "kad_wrong"); code != rcInvalidCredentials {
 		t.Fatalf("wrong token: %d", code)
 	}
@@ -315,9 +322,25 @@ func TestDeviceTokenAndThrottle(t *testing.T) {
 	if code, msg := cl.bind("bob", "bob-pw"); code != rcInvalidCredentials || !strings.Contains(msg, "too many") {
 		t.Fatalf("throttled bind: %d %q", code, msg)
 	}
-	s.lim.OK("192.0.2.7", "bob")
+	// bob waits whatever way his name is written; the address waits too (six failures with the token's)
+	if code, msg := cl.bind("name=bob,dc=auth,dc=office,dc=lan", "bob-pw"); code != rcInvalidCredentials || !strings.Contains(msg, "too many") {
+		t.Fatalf("throttled bind by DN: %d %q", code, msg)
+	}
+	locks := s.Locks()
+	sort.Slice(locks, func(i, j int) bool { return locks[i].Key < locks[j].Key })
+	if len(locks) != 2 || locks[0].Key != "192.0.2.7" || locks[1].Key != "bob" {
+		t.Fatalf("locks: %+v", locks)
+	}
+	if !s.Unlock("bob") || !s.Unlock("192.0.2.7") || s.Unlock("bob") {
+		t.Fatal("unlock")
+	}
 	if code, _ := cl.bind("bob", "bob-pw"); code != rcSuccess {
 		t.Fatalf("after the block: %d", code)
+	}
+	want := []string{"device: 192.0.2.7 false refused", "device:printer2 192.0.2.7 true ", "bob 192.0.2.7 false refused", "bob 192.0.2.7 false locked", "bob 192.0.2.7 true "}
+	got := []string{seen[0], seen[1], seen[2], seen[len(seen)-2], seen[len(seen)-1]}
+	if len(seen) != 2+5+2+1 || !slices.Equal(got, want) {
+		t.Fatalf("audit: %q", seen)
 	}
 }
 

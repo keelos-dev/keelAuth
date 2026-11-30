@@ -80,6 +80,29 @@ func TestSelfService(t *testing.T) {
 	if c != 200 || st["totp"] != true || st["totp_set_at"] == "" || len(toStrings(st["needs"])) != 0 {
 		t.Fatalf("totp confirmed: %d %v", c, st)
 	}
+	// the code that confirmed the authenticator is used up: it does not pass a login as well
+	if c, out := call(key, "/v1/sync/verify", me(map[string]any{"code": good()})); c != 401 || out["code"] != "bad_code" {
+		t.Fatalf("the confirming code again: %d %v", c, out)
+	}
+	fresh()
+	// the code alone (a gateway pairing a phone): only the gateway's kind of key, once per step
+	if c, out := call(plain, "/v1/sync/verify/code", map[string]any{"name": "erin", "code": good()}); c != 403 || out["code"] != "not_self_service" {
+		t.Fatalf("the code alone by a plain key: %d %v", c, out)
+	}
+	if c, out := call(key, "/v1/sync/verify/code", map[string]any{"name": "erin", "code": "000000"}); c != 401 || out["code"] != "bad_code" {
+		t.Fatalf("a wrong code alone: %d %v", c, out)
+	}
+	if c, out := call(key, "/v1/sync/verify/code", map[string]any{"name": "frank", "code": "123456"}); c != 403 || out["code"] != "totp_not_set" {
+		t.Fatalf("the code alone without an authenticator: %d %v", c, out)
+	}
+	if c, out := call(key, "/v1/sync/verify/code", map[string]any{"name": "erin", "code": good()}); c != 200 || out["name"] != "erin" || out["totp"] != true {
+		t.Fatalf("the code alone: %d %v", c, out)
+	}
+	if c, out := call(key, "/v1/sync/verify/code", map[string]any{"name": "erin", "code": good()}); c != 401 || out["code"] != "bad_code" {
+		t.Fatalf("the code alone, again: %d %v", c, out)
+	}
+	fresh()
+	r.s.sessions.ok("erin")
 	// from now on the code is part of every proof, and verify lets erin in
 	if c, out := call(key, "/v1/sync/self", me(nil)); c != 401 || out["code"] != "totp_required" {
 		t.Fatalf("status without the code: %d %v", c, out)

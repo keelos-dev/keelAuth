@@ -3,6 +3,7 @@ package auth
 import (
 	"crypto/tls"
 	"fmt"
+	"keelauth/internal/authlog"
 	"net"
 	"slices"
 	"sort"
@@ -177,7 +178,10 @@ var ldapListening atomic.Bool
 // serveLDAP runs the ldap module on the LDAP port over TLS (the same certificate as the web
 // page), trying again every 5 s when the port cannot be taken.
 func (s *Server) serveLDAP(port int) {
-	srv := &ldap.Server{Dir: ldapDir{s}, Log: s.Log}
+	srv := &ldap.Server{Dir: ldapDir{s}, Log: s.Log, Audit: s.moduleAudit(authlog.LDAP)}
+	s.hmu.Lock()
+	s.ldapSrv = srv
+	s.hmu.Unlock()
 	tc := &tls.Config{GetCertificate: s.serverCert, MinVersion: tls.VersionTLS12}
 	addr := fmt.Sprintf(":%d", port)
 	for i := 0; ; i++ {

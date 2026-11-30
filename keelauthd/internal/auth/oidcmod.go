@@ -4,6 +4,7 @@ import (
 	"crypto/subtle"
 	"crypto/tls"
 	"fmt"
+	"keelauth/internal/authlog"
 	"net"
 	"net/http"
 	"strings"
@@ -94,6 +95,7 @@ func (s *Server) oidcProvider() (*oidc.Server, error) {
 		if err != nil {
 			return nil, err
 		}
+		p.Audit = s.moduleAudit(authlog.OIDC)
 		s.oidcSrv = p
 	}
 	return s.oidcSrv, nil

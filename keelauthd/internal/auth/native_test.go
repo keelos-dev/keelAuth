@@ -763,6 +763,14 @@ func TestTOTPLogin(t *testing.T) {
 	if code, out, _ := r.call("POST", "/login", "none", map[string]any{"name": "alice", "password": "orange-kettle-7", "code": "123456"}); code != 401 || out["code"] != "bad_code" {
 		t.Fatalf("wrong code: %d %v", code, out)
 	}
+	// the code that confirmed the authenticator is used up for its step
+	if code, out, _ := r.call("POST", "/login", "none", map[string]any{"name": "alice", "password": "orange-kettle-7", "code": good()}); code != 401 || out["code"] != "bad_code" {
+		t.Fatalf("the confirming code again: %d %v", code, out)
+	}
+	totpMu.Lock()
+	delete(totpLast, "alice")
+	totpMu.Unlock()
+	r.s.sessions.ok("alice")
 	if code, out, _ := r.call("POST", "/login", "none", map[string]any{"name": "alice", "password": "orange-kettle-7", "code": good()}); code != 200 {
 		t.Fatalf("right code: %d %v", code, out)
 	}

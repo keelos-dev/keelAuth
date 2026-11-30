@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"io"
 	"math/big"
 	"net/http"
@@ -279,6 +280,8 @@ func TestAccessAndRS256(t *testing.T) {
 
 func TestLoginThrottle(t *testing.T) {
 	s, ts, cl := newProvider(t)
+	var seen []string // the login record's view
+	s.Audit = func(name, addr string, ok bool, why string) { seen = append(seen, fmt.Sprint(name, " ", ok, " ", why)) }
 	for i := 0; i < 5; i++ {
 		post(t, cl, ts.URL+"/ui/login", url.Values{"username": {"alice"}, "password": {"wrong"}}, [2]string{})
 	}
@@ -286,9 +289,17 @@ func TestLoginThrottle(t *testing.T) {
 	if !strings.Contains(body, "too many failed logins") {
 		t.Fatalf("not throttled: %s", body)
 	}
-	s.lim.OK("127.0.0.1", "alice")
+	if l := s.Locks(); len(l) != 2 {
+		t.Fatalf("locks: %+v", l)
+	}
+	if !s.Unlock("127.0.0.1") || !s.Unlock("alice") {
+		t.Fatal("unlock")
+	}
 	if r, _ := post(t, cl, ts.URL+"/ui/login", url.Values{"username": {"alice"}, "password": {"alice-pw"}}, [2]string{}); r.StatusCode != 303 {
 		t.Fatalf("after the block: %d", r.StatusCode)
+	}
+	if len(seen) != 7 || seen[0] != "alice false refused" || seen[5] != "alice false locked" || seen[6] != "alice true " {
+		t.Fatalf("audit: %q", seen)
 	}
 	_ = time.Second
 }

@@ -25,6 +25,15 @@ func (m *memStore) Remove(id string) error {
 	}
 	return errors.New("none")
 }
+func (m *memStore) SetEncKey(id, k string) error {
+	for i := range m.ds {
+		if m.ds[i].ID == id {
+			m.ds[i].EncKey = k
+		}
+	}
+	return nil
+}
+
 func (m *memStore) Touch(id, when string) error {
 	for i := range m.ds {
 		if m.ds[i].ID == id {
@@ -51,14 +60,14 @@ func TestEnrolAndLogin(t *testing.T) {
 		t.Fatal(st)
 	}
 	code := u.Query().Get("c")
-	if _, err := s.Enrol(code, "Alice's phone", "ios", key, Sign(priv, "keelauth-enroll\nhttps://192.0.2.10:8443\nwrong")); err == nil {
+	if _, err := s.Enrol(code, "Alice's phone", "ios", key, Sign(priv, "keelauth-enroll\nhttps://192.0.2.10:8443\nwrong"), "", ""); err == nil {
 		t.Fatal("bad signature accepted")
 	}
-	d, err := s.Enrol(code, "Alice's phone", "ios", key, Sign(priv, "keelauth-enroll\nhttps://192.0.2.10:8443\n"+code))
+	d, err := s.Enrol(code, "Alice's phone", "ios", key, Sign(priv, "keelauth-enroll\nhttps://192.0.2.10:8443\n"+code), "", "")
 	if err != nil || d.User != "alice" || len(st.ds) != 1 {
 		t.Fatalf("enrol: %v %+v", err, d)
 	}
-	if _, err := s.Enrol(code, "again", "ios", key, Sign(priv, "keelauth-enroll\nhttps://192.0.2.10:8443\n"+code)); err == nil {
+	if _, err := s.Enrol(code, "again", "ios", key, Sign(priv, "keelauth-enroll\nhttps://192.0.2.10:8443\n"+code), "", ""); err == nil {
 		t.Fatal("code used twice")
 	}
 	if st, got := s.EnrolmentState(e.ID); st != "done" || got.ID != d.ID {

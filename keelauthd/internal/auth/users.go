@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"keelauth/internal/authlog"
 	"net/http"
 	"net/mail"
 	"net/url"
@@ -39,6 +40,11 @@ type UserOut struct {
 	Features map[string]any `json:"features,omitempty"`
 	// Services: every service the account has now, and how (docs/05 §1.10).
 	Services []UserService `json:"services"`
+	// LastLogin / LastFail: the newest success and failure in the login record (docs/08);
+	// LockedSeconds: the account waits this long after too many failures (0 = it does not).
+	LastLogin     *authlog.Event `json:"last_login,omitempty"`
+	LastFail      *authlog.Event `json:"last_fail,omitempty"`
+	LockedSeconds int            `json:"locked_seconds,omitempty"`
 }
 
 // UserService is one service an account may use. Via: the group that gives it (the account
@@ -54,12 +60,13 @@ type UserService struct {
 // userView is what userOut needs of the whole (the memberships, the services), gathered
 // once for a list of accounts.
 type userView struct {
-	ac   accessChecker
-	cons []Consumer
+	locked lockView
+	ac     accessChecker
+	cons   []Consumer
 }
 
 func (s *Server) userView() userView {
-	v := userView{ac: s.accessChecker()}
+	v := userView{ac: s.accessChecker(), locked: s.lockView()}
 	st := v.ac.st
 	v.cons = []Consumer{{ID: AccessSMB, Kind: "smb", Name: "keelNAS"}}
 	if s.moduleOn("ldap") {
@@ -113,6 +120,8 @@ func (s *Server) userOutIn(v userView, u *engine.User) UserOut {
 	o.MailDomains, o.Addresses = []string{}, v.ac.addresses(u.Name)
 	o.Services = v.services(u.Name)
 	o.TOTP, o.TOTPSetAt = s.totpNeeded(u.Name), s.totpSetAt(u.Name)
+	la := s.alog().LastOf(u.Name)
+	o.LastLogin, o.LastFail, o.LockedSeconds = la.OK, la.Fail, v.locked.of(u.Name, la)
 	if fs := s.enabledFeatures(); len(fs) > 0 {
 		o.Features = s.featureValues(u.Name, fs)
 	}
@@ -546,6 +555,7 @@ func (s *Server) deleteUser(r *http.Request) (any, error) {
 		return nil, err
 	}
 	s.sessions.dropUser(name)
+	s.alog().Forget(name) // a new account of this name does not inherit the old one's last login
 	if err := s.update(func(st *State) error { delete(st.Users, name); return nil }, true); err != nil {
 		return nil, err
 	}

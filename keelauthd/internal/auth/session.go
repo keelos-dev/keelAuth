@@ -2,7 +2,9 @@ package auth
 
 import (
 	"encoding/json"
+	"keelauth/internal/authlog"
 	"keelauth/internal/engine"
+	"keelauth/internal/module/limit"
 	"net/http"
 	"path/filepath"
 	"slices"
@@ -189,6 +191,34 @@ func (ss *sessions) fail(name string, now time.Time) {
 	ss.mu.Unlock()
 }
 
+// locks: the names that are blocked now, and until when (the fifth-last failure ages out).
+func (ss *sessions) locks(now time.Time) []limit.Entry {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	var out []limit.Entry
+	for name, f := range ss.fails {
+		n := 0
+		for _, t := range f {
+			if now.Sub(t) <= failWait {
+				n++
+			}
+		}
+		if n >= failLimit {
+			out = append(out, limit.Entry{Key: name, Until: f[len(f)-failLimit].Add(failWait)})
+		}
+	}
+	return out
+}
+
+// unlock forgets a name's failures; false: there were none.
+func (ss *sessions) unlock(name string) bool {
+	ss.mu.Lock()
+	defer ss.mu.Unlock()
+	_, ok := ss.fails[name]
+	delete(ss.fails, name)
+	return ok
+}
+
 func (ss *sessions) ok(name string) {
 	ss.mu.Lock()
 	delete(ss.fails, name)
@@ -264,15 +294,19 @@ func (s *Server) postLogin(r *http.Request) (any, error) {
 	if !ValidUserName(name) || name == BindAccount || req.Password == "" {
 		return nil, coded(http.StatusUnauthorized, "bad_login", "wrong user name or password")
 	}
+	rec := func(why string) { s.logLogin(authlog.Web, name, r.RemoteAddr, "", why) }
 	if s.sessions.blocked(name, now) {
+		rec(authlog.Locked)
 		return nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
 	}
 	u, err := s.Eng.User(name)
 	if err != nil {
 		s.sessions.fail(name, now)
+		rec(authlog.NoAccount)
 		return nil, coded(http.StatusUnauthorized, "bad_login", "wrong user name or password")
 	}
 	if !u.Enabled {
+		rec(authlog.Disabled)
 		return nil, coded(http.StatusUnauthorized, "disabled", "this account is disabled")
 	}
 	ok, err := s.Eng.CheckPassword(name, req.Password)
@@ -282,6 +316,7 @@ func (s *Server) postLogin(r *http.Request) (any, error) {
 	if !ok {
 		s.sessions.fail(name, now)
 		s.Log.Printf("login %s from %s: wrong password", name, r.RemoteAddr)
+		rec(authlog.BadPassword)
 		return nil, coded(http.StatusUnauthorized, "bad_login", "wrong user name or password")
 	}
 	if s.totpNeeded(name) { // the second factor (totpmod.go)
@@ -291,6 +326,7 @@ func (s *Server) postLogin(r *http.Request) (any, error) {
 		if !s.totpCheck(name, req.Code) {
 			s.sessions.fail(name, now)
 			s.Log.Printf("login %s from %s: wrong code", name, r.RemoteAddr)
+			rec(authlog.BadCode)
 			return nil, coded(http.StatusUnauthorized, "bad_code", "the code is wrong")
 		}
 	}
@@ -307,6 +343,11 @@ func (s *Server) loginAs(r *http.Request, u *engine.User, how string) SessionInf
 		setCookie(w, r, se.ID, int(sessionMax.Seconds()))
 	}
 	s.Log.Printf("login %s from %s by %s (admin %v)", name, r.RemoteAddr, how, admin)
+	via := ""
+	if strings.HasPrefix(how, "phone") {
+		via = "phone"
+	}
+	s.logLogin(authlog.Web, name, r.RemoteAddr, via, "")
 	in := s.info(name, admin, se.CSRF)
 	in.Timezone = s.zoneFor(r)
 	return in

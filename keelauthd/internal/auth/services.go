@@ -393,7 +393,12 @@ func (s *Server) RadiusFiles(st *State, users []engine.User) (clients, authorize
 		return "", "", err
 	}
 	fmt.Fprintf(&c, "\n# keelauthd's own self-test\nclient localhost {\n\tipaddr = 127.0.0.1\n\tsecret = \"%s\"\n}\n", local)
+	seen := map[string]bool{"127.0.0.1": true}
 	for _, rc := range st.Radius.Clients {
+		if seen[radAddr(rc.Address)] { // a state from before the API refused this: the first one stands, radiusd must start
+			continue
+		}
+		seen[radAddr(rc.Address)] = true
 		sec, err := s.box.Open(rc.Secret)
 		if err != nil {
 			return "", "", fmt.Errorf("client %s: %v", rc.Name, err)

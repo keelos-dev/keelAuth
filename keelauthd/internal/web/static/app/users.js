@@ -8,6 +8,7 @@ import { Phones } from "./phones.js";
 import { Totp } from "./totp.js";
 import { ADImport } from "./adimport.js";
 import { InitialPasswords } from "./initialpw.js";
+import { unlock, waitText } from "./logins.js";
 import { featCell, featOptions, FeatureFields, featText, optTitle } from "./features.js";
 
 // usePwPolicy: the password rules in force (status.password_policy), for hints and minlength.
@@ -135,6 +136,7 @@ function ResetPassword({ user, onClose, onDone }) {
 
 function Flags({ u }) {
   return html`${!u.enabled && html`<span class="badge" style="color:var(--danger);border-color:var(--danger)">${t("users.disabled")}</span> `}
+    ${u.locked_seconds > 0 && html`<span class="badge" style="color:var(--danger);border-color:var(--danger)">${t("users.locked", waitText(u.locked_seconds))}</span> `}
     ${u.admin && html`<span class="badge ok">${t("users.admin")}</span> `}
     ${u.must_change && html`<span class="badge">${t("users.mustshort")}</span> `}
     ${!u.has_nt && u.enabled && html`<span class="badge" title=${t("users.nonttip")} style="color:var(--warn);border-color:var(--warn)">${t("users.nont")}</span>`}`;
@@ -193,11 +195,12 @@ export function Users() {
     ${us.length === 0 && html`<p class="muted">${t("users.none")}</p>`}
     ${us.length > 0 && shown.length === 0 && html`<p class="muted">${t("users.nomatch")}</p>`}
     ${shown.length > 0 && html`<div class="table-wrap tall"><table class="data plain">
-      <thead><tr><th>${t("users.name")}</th><th>${t("users.display")}</th>${cols.map((c) => html`<th>${featText(c.fd.title)}</th>`)}<th>${t("users.mail")}</th><th>${t("users.groups")}</th><th>${t("users.services")}</th><th>${t("users.setat")}</th>${totpOn && html`<th>${t("users.totp")}</th>`}<th></th></tr></thead>
+      <thead><tr><th>${t("users.name")}</th><th>${t("users.display")}</th>${cols.map((c) => html`<th>${featText(c.fd.title)}</th>`)}<th>${t("users.mail")}</th><th>${t("users.groups")}</th><th>${t("users.services")}</th><th>${t("users.setat")}</th><th>${t("users.lastlogin")}</th>${totpOn && html`<th>${t("users.totp")}</th>`}<th></th></tr></thead>
       <tbody>${shown.map((u) => html`<tr class=${u.enabled ? "" : "stale"}><td class="nowrap"><b>${u.name}</b> <${Flags} u=${u} /></td><td>${u.display_name}</td>${cols.map((c) => html`<td class="nowrap">${featCell(u, c.f, c.fd) || "–"}</td>`)}<td>${[u.mail, ...(u.addresses || [])].filter(Boolean).join(", ")}</td>
         <td>${u.groups.join(", ") || "–"}</td><td>${(u.services || []).map((x) => html`<span class="badge" title=${svcLabel(x) + " · " + viaText(x.via)}>${x.name}</span> `)}${(u.services || []).length === 0 ? "–" : ""}</td><td>${u.password_set_at ? fmtTime(u.password_set_at) : "–"}</td>
+        <td class="nowrap"><a href=${"#/logins/" + enc(u.name)} title=${u.last_fail ? t("users.lastfail", fmtTime(u.last_fail.t)) : ""}>${u.last_login ? fmtTime(u.last_login.t) : "–"}</a></td>
         ${totpOn && html`<td>${u.totp ? fmtTime(u.totp_set_at) : html`<span class="warn">${t("users.nototp")}</span>`}</td>`}
-        <td class="nowrap"><button class="btn" onClick=${() => setDlg({ kind: "edit", user: u })}>${t("edit")}</button>
+        <td class="nowrap">${u.locked_seconds > 0 && html`<button class="btn" onClick=${async () => { if (await unlock(u.name)) load(); }}>${t("logins.unlock")}</button> `}<button class="btn" onClick=${() => setDlg({ kind: "edit", user: u })}>${t("edit")}</button>
           <button class="btn" onClick=${() => setDlg({ kind: "reset", user: u })}>${t("users.reset")}</button>
           <button class="btn" onClick=${() => toggle(u)}>${u.enabled ? t("users.disable") : t("users.enable")}</button>
           <button class="btn danger" onClick=${() => del(u)}>${t("delete")}</button></td></tr>`)}</tbody></table></div>`}

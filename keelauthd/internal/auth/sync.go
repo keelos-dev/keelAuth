@@ -43,6 +43,7 @@ type SyncPhone struct {
 	Name     string `json:"name"`
 	Platform string `json:"platform"`
 	Created  string `json:"created"`
+	EncKey   string `json:"enc_key,omitempty"` // the phone's second key: seal a box for it (phone.Seal)
 }
 
 type SyncGroup struct {
@@ -77,7 +78,7 @@ func (s *Server) getSyncAccounts(r *http.Request) (any, error) {
 	byUser := map[string][]SyncPhone{}
 	if phones && s.moduleOn("phone") {
 		for _, d := range st.Phones {
-			byUser[d.User] = append(byUser[d.User], SyncPhone{ID: d.ID, Key: d.Key, Name: d.Name, Platform: d.Platform, Created: d.Created})
+			byUser[d.User] = append(byUser[d.User], SyncPhone{ID: d.ID, Key: d.Key, Name: d.Name, Platform: d.Platform, Created: d.Created, EncKey: d.EncKey})
 		}
 	}
 	for _, u := range us {

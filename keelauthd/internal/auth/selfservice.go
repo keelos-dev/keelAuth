@@ -2,6 +2,7 @@ package auth
 
 import (
 	"encoding/json"
+	"keelauth/internal/authlog"
 	"net/http"
 	"strings"
 	"time"
@@ -87,12 +88,17 @@ func (s *Server) selfProve(r *http.Request) (*selfReq, *engine.User, *Token, err
 	if !ValidUserName(name) || name == BindAccount || req.Password == "" {
 		return nil, nil, nil, badLogin
 	}
+	// the login record: only what went wrong (a front end calls these several times per visit;
+	// its verify is the entry of the login itself)
+	rec := func(why string) { s.logLogin(authlog.Self, name, r.RemoteAddr, key.Name, why) }
 	if s.sessions.blocked(name, now) {
+		rec(authlog.Locked)
 		return nil, nil, nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
 	}
 	u, err := s.Eng.User(name)
 	if err != nil {
 		s.sessions.fail(name, now)
+		rec(authlog.NoAccount)
 		return nil, nil, nil, badLogin
 	}
 	ok, err := s.Eng.CheckPassword(name, req.Password)
@@ -102,6 +108,7 @@ func (s *Server) selfProve(r *http.Request) (*selfReq, *engine.User, *Token, err
 	if !ok {
 		s.sessions.fail(name, now)
 		s.Log.Printf("self %s for sync key %s: wrong password", name, key.Name)
+		rec(authlog.BadPassword)
 		return nil, nil, nil, badLogin
 	}
 	if !u.Enabled {
@@ -117,6 +124,7 @@ func (s *Server) selfProve(r *http.Request) (*selfReq, *engine.User, *Token, err
 		if !s.totpCheck(name, req.Code) {
 			s.sessions.fail(name, now)
 			s.Log.Printf("self %s for sync key %s: wrong code", name, key.Name)
+			rec(authlog.BadCode)
 			return nil, nil, nil, coded(http.StatusUnauthorized, "bad_code", "the code is wrong")
 		}
 	}
@@ -136,6 +144,8 @@ func (s *Server) selfStatus(name string, key *Token) (any, error) {
 	out := map[string]any{"name": u.Name, "display_name": u.DisplayName, "groups": u.Groups,
 		"totp": s.totpNeeded(name), "totp_set_at": s.totpSetAt(name), "must_change": false, "password_set_at": "",
 		"needs": s.selfNeeds(name, key), "password_rules": map[string]any{"min_length": minLen, "strength": strength}}
+	// phone_module: the application may offer "enrol your phone"; phones: the ones this person has
+	out["phone_module"], out["phones"] = s.moduleOn("phone"), s.selfPhones(name)
 	if key != nil && len(key.Features) > 0 {
 		out["features"] = s.featureValues(name, key.Features)
 	}
@@ -199,12 +209,63 @@ func (s *Server) postSelfTOTPConfirm(r *http.Request) (any, error) {
 	if !ok || s.now().After(p.expires) {
 		return nil, coded(http.StatusBadRequest, "no_enrolment", "no authenticator being set up (or it expired): start again")
 	}
-	if ok, _ := totp.Verify(p.secret, req.NewCode, s.now()); !ok {
+	ok, step := totp.Verify(p.secret, req.NewCode, s.now())
+	if !ok {
 		return nil, coded(http.StatusBadRequest, "bad_new_code", "the code from the new authenticator is wrong: check the phone's clock and try the next one")
 	}
 	if err := s.totpSave(req.Name, p.secret); err != nil {
 		return nil, err
 	}
+	totpUsed(req.Name, step)
 	s.Log.Printf("self %s for sync key %s: authenticator set up", req.Name, key.Name)
 	return s.selfStatus(req.Name, key)
+}
+
+// ---- the phone as a key, from the other application (docs/04 §9) ----
+//
+// The same enrolment as the page's own "add a phone" (phonemod.go), started by the person
+// through a self-service key: the application shows the code right after the first password
+// change, the person scans it with the keel app, and from then on the phone can prove that it
+// is this person (user, 2026-11-18: private matters should need the person's own proof).
+
+// selfPhones: the phones enrolled for this person, as the status says them.
+func (s *Server) selfPhones(name string) []phoneOut {
+	out := []phoneOut{}
+	for _, d := range s.State().Phones {
+		if d.User == name {
+			out = append(out, phoneOut{d.ID, d.User, d.Name, d.Platform, d.Created, d.LastUsed, d.EncKey})
+		}
+	}
+	return out
+}
+
+func (s *Server) postSelfPhone(r *http.Request) (any, error) {
+	req, _, key, err := s.selfProve(r)
+	if err != nil {
+		return nil, err
+	}
+	if !s.moduleOn("phone") {
+		return nil, coded(http.StatusConflict, "phone_off", "the phone module is off: ask the administrator")
+	}
+	e := s.phone().NewEnrolment(req.Name)
+	s.Log.Printf("self %s for sync key %s: enrolling a phone", req.Name, key.Name)
+	return map[string]any{"id": e.ID, "url": e.URL, "qr": qrData(e.URL), "expires_s": int(time.Until(e.Expires).Seconds())}, nil
+}
+
+// getSelfPhone: has the phone scanned yet? The enrolment's id (from postSelfPhone, 16 random
+// bytes, 10 minutes) is the proof here, as on the page: asking every two seconds with the
+// password and a code would use up the authenticator's codes.
+func (s *Server) getSelfPhone(r *http.Request) (any, error) {
+	if key := s.syncKeyOf(caller(r)); key == nil || !key.SelfService {
+		return nil, coded(http.StatusForbidden, "not_self_service", "this key may not do an employee's own business (a sync key with self_service)")
+	}
+	if !s.moduleOn("phone") {
+		return nil, coded(http.StatusConflict, "phone_off", "the phone module is off: ask the administrator")
+	}
+	state, d := s.phone().EnrolmentState(r.PathValue("id"))
+	out := map[string]any{"state": state}
+	if d != nil {
+		out["phone"] = phoneOut{d.ID, d.User, d.Name, d.Platform, d.Created, d.LastUsed, d.EncKey}
+	}
+	return out, nil
 }

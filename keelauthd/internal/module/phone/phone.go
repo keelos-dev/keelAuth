@@ -40,6 +40,9 @@ type Device struct {
 	Name     string `json:"name"`
 	Platform string `json:"platform,omitempty"` // ios, android, …
 	Key      string `json:"key"`                // base64url, 65 bytes uncompressed P-256
+	// EncKey: the phone's second key, for files only this person can open (box.go); the same
+	// form as Key, never the same key. "" = a phone enrolled without one.
+	EncKey string `json:"enc_key,omitempty"`
 	Created  string `json:"created"`
 	LastUsed string `json:"last_used,omitempty"`
 }
@@ -50,6 +53,7 @@ type Store interface {
 	Add(d Device) error
 	Remove(id string) error
 	Touch(id, when string) error
+	SetEncKey(id, encKey string) error
 }
 
 const (
@@ -151,7 +155,9 @@ func (s *Service) EnrolmentState(id string) (string, *Device) {
 
 // Enrol is the phone's call: the code, the phone's name, its key and its signature over the
 // code. The device is stored; its user is returned.
-func (s *Service) Enrol(code, name, platform, key, sig string) (*Device, error) {
+// Enrol: encKey and encSig are optional (a phone that has no second key yet); when given, the
+// second key is bound to this enrolment by the first key's signature (EncMessage).
+func (s *Service) Enrol(code, name, platform, key, sig, encKey, encSig string) (*Device, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
@@ -172,13 +178,18 @@ func (s *Service) Enrol(code, name, platform, key, sig string) (*Device, error) 
 	if !verify(pub, "keelauth-enroll\n"+s.Origin()+"\n"+code, sig) {
 		return nil, errors.New("bad signature")
 	}
+	if encKey != "" {
+		if err := checkEncKey(pub, key, encKey, EncMessage(s.Origin(), code, encKey), encSig); err != nil {
+			return nil, err
+		}
+	}
 	if name == "" {
 		name = "phone"
 	}
 	if len(name) > 64 {
 		name = name[:64]
 	}
-	d := Device{ID: random(12), User: e.User, Name: name, Platform: platform, Key: key, Created: now.UTC().Format(time.RFC3339)}
+	d := Device{ID: random(12), User: e.User, Name: name, Platform: platform, Key: key, EncKey: encKey, Created: now.UTC().Format(time.RFC3339)}
 	if err := s.Store.Add(d); err != nil {
 		return nil, err
 	}
@@ -342,3 +353,55 @@ func Sign(priv *ecdsa.PrivateKey, msg string) string {
 	s.FillBytes(out[32:])
 	return base64.RawURLEncoding.EncodeToString(out)
 }
+
+// EncMessage is what the phone's first key signs to say "this second key is mine too", at
+// enrolment (id = the enrolment code) and when a phone enrolled earlier adds one (id = its
+// device id). The key is in the message exactly as it is sent.
+func EncMessage(origin, id, encKey string) string {
+	return "keelauth-enckey\n" + origin + "\n" + id + "\n" + encKey
+}
+
+func checkEncKey(pub *ecdsa.PublicKey, key, encKey, msg, sig string) error {
+	e, err := parseKey(encKey)
+	if err != nil {
+		return errors.New("enc_" + err.Error())
+	}
+	if e.X.Cmp(pub.X) == 0 && e.Y.Cmp(pub.Y) == 0 {
+		return errors.New("enc_key: must not be the signing key")
+	}
+	if !verify(pub, msg, sig) {
+		return errors.New("bad signature for enc_key")
+	}
+	return nil
+}
+
+// AddEncKey gives a phone that was enrolled without a second key one, once: a second key is
+// never replaced (what was sealed for the old one could not be opened any more); a new key
+// means enrolling the phone again.
+func (s *Service) AddEncKey(device, encKey, sig string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	for _, d := range s.Store.Devices() {
+		if d.ID != device {
+			continue
+		}
+		if s.Enabled != nil && !s.Enabled(d.User) {
+			break
+		}
+		if d.EncKey != "" {
+			return ErrHasEncKey
+		}
+		pub, err := parseKey(d.Key)
+		if err != nil {
+			return err
+		}
+		if err := checkEncKey(pub, d.Key, encKey, EncMessage(s.Origin(), device, encKey), sig); err != nil {
+			return err
+		}
+		return s.Store.SetEncKey(device, encKey)
+	}
+	return errors.New("unknown phone")
+}
+
+// ErrHasEncKey: the phone has a second key already.
+var ErrHasEncKey = errors.New("this phone has a second key already")

@@ -113,6 +113,9 @@ func (s *Server) postRadiusClient(r *http.Request) (any, error) {
 		if st.radiusClient(req.Name) != nil {
 			return conflict("there is a RADIUS client %q already", req.Name)
 		}
+		if other := st.radiusAddressOf(req.Address, ""); other != "" {
+			return conflict("the address %s is RADIUS client %q's already", req.Address, other)
+		}
 		st.Radius.Clients = append(st.Radius.Clients, RadiusClient{Name: req.Name, Address: req.Address, Secret: s.box.Seal(req.Secret)})
 		return nil
 	}, false)
@@ -147,6 +150,9 @@ func (s *Server) patchRadiusClient(r *http.Request) (any, error) {
 			return notFound("no RADIUS client %q", name)
 		}
 		if req.Address != nil {
+			if other := st.radiusAddressOf(strings.TrimSpace(*req.Address), name); other != "" {
+				return conflict("the address %s is RADIUS client %q's already", strings.TrimSpace(*req.Address), other)
+			}
 			c.Address = strings.TrimSpace(*req.Address)
 		}
 		if req.Secret != nil {
@@ -187,4 +193,22 @@ func (s *Server) deleteRadiusClient(r *http.Request) (any, error) {
 		return nil, err
 	}
 	return map[string]any{}, nil
+}
+
+// radAddr: an address as radiusd compares clients (a host is its own /32).
+func radAddr(a string) string { return strings.TrimSuffix(strings.TrimSpace(a), "/32") }
+
+// radiusAddressOf: the client (other than except) that has this address already: radiusd
+// refuses to start with two clients on one address ("Failed to add duplicate client"), and
+// then nobody gets onto the Wi-Fi. "localhost" is keelauthd's own self-test client.
+func (st *State) radiusAddressOf(addr, except string) string {
+	if radAddr(addr) == "127.0.0.1" {
+		return "localhost"
+	}
+	for _, c := range st.Radius.Clients {
+		if c.Name != except && radAddr(c.Address) == radAddr(addr) {
+			return c.Name
+		}
+	}
+	return ""
 }

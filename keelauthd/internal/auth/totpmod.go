@@ -75,6 +75,16 @@ func (s *Server) totpCheck(name, code string) bool {
 	return true
 }
 
+// totpUsed marks the step a code was accepted at outside totpCheck (the code that confirmed a
+// new authenticator): the same code does not pass a login in the seconds it stays valid.
+func totpUsed(name string, step int64) {
+	totpMu.Lock()
+	defer totpMu.Unlock()
+	if totpLast[name] < step {
+		totpLast[name] = step
+	}
+}
+
 // ---- the page ----
 
 func (s *Server) getTOTP(r *http.Request) (any, error) {
@@ -157,12 +167,14 @@ func (s *Server) postTOTPConfirm(r *http.Request) (any, error) {
 	if !ok || s.now().After(p.expires) {
 		return nil, bad("no code being set up (or it expired): start again")
 	}
-	if ok, _ := totp.Verify(p.secret, req.Code, s.now()); !ok {
+	ok, step := totp.Verify(p.secret, req.Code, s.now())
+	if !ok {
 		return nil, coded(http.StatusBadRequest, "bad_code", "the code is wrong: check the phone's clock and try the next one")
 	}
 	if err := s.totpSave(c.Name, p.secret); err != nil {
 		return nil, err
 	}
+	totpUsed(c.Name, step)
 	s.Log.Printf("totp: %s set up a code", c.Name)
 	return map[string]any{"ok": true}, nil
 }

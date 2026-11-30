@@ -106,6 +106,9 @@ var featureDefs = []*FeatureDef{
 				Pattern: `[A-Za-z0-9._-]+`, Unique: true},
 			{Name: "address", Title: Text{"en": "Address", "zh": "地址", "ja": "アドレス"}, Type: "host", Required: true},
 			{Name: "port", Title: Text{"en": "Port", "zh": "端口", "ja": "ポート"}, Type: "port", Default: 3389},
+			// what a Remote Desktop Gateway's device redirection settings are: the gateway
+			// passes it on and the client keeps to it (not opened: text and files both)
+			{Name: "no_clipboard", Title: Text{"en": "No clipboard", "zh": "禁止剪贴板", "ja": "クリップボード禁止"}, Type: "bool"},
 		},
 	},
 	// employee and names (docs/02 §10.4): the fields are inetOrgPerson's (RFC 2798) and, for the

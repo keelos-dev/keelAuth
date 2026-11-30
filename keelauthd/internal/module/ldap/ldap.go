@@ -105,11 +105,26 @@ type Server struct {
 	Log *log.Logger
 	// Timeout: a connection idle this long is closed (0 = 10 minutes).
 	Timeout time.Duration
+	// Audit is told of every bind with a password or a token (the login record): the account
+	// ("device:<name>" for a token, the name as typed when it is nobody's), the address, and
+	// why not ("locked", "refused").
+	Audit func(name, addr string, ok bool, why string)
 
 	lim limit.Limiter
 	mu  sync.Mutex
 	ln  net.Listener
 }
+
+func (s *Server) audit(name, addr string, ok bool, why string) {
+	if s.Audit != nil {
+		s.Audit(name, addr, ok, why)
+	}
+}
+
+// Locks: the addresses and accounts that wait now after too many failed binds; Unlock lets
+// one in again.
+func (s *Server) Locks() []limit.Entry   { return s.lim.List() }
+func (s *Server) Unlock(key string) bool { return s.lim.Clear(key) }
 
 // Serve accepts connections until the listener closes.
 func (s *Server) Serve(ln net.Listener) error {
@@ -278,29 +293,40 @@ func (cn *conn) bind(id int, op elem) bool {
 		cn.send(id, encApp(appBindResponse, result(rcInvalidCredentials, "", "no password")))
 		return true
 	}
-	who := strings.ToLower(name)
+	// the failures are counted by the address and by the account (however its DN is written);
+	// a token's by the address only: one device's wrong token must not stop the others
+	token := strings.EqualFold(name, "dn=token")
+	who := cn.bindName(name)
+	if who == "" && !token {
+		who = strings.ToLower(name)
+	}
+	seen := who // the login record's name
+	if token {
+		seen = "device:"
+	}
 	if wait := cn.s.lim.Blocked(cn.addr, who); wait > 0 {
+		cn.s.audit(seen, cn.addr, false, "locked")
 		cn.send(id, encApp(appBindResponse, result(rcInvalidCredentials, "", fmt.Sprintf("too many failed binds: try again in %d s", int(wait.Seconds())+1))))
 		return true
 	}
 	ok := false
-	switch {
-	case strings.EqualFold(name, "dn=token"):
+	if token {
 		if dev, good := cn.s.Dir.CheckToken(pw); good {
 			cn.bound, ok = "device:"+dev, true
+			seen = cn.bound
 		}
-	default:
-		if u := cn.bindName(name); u != "" && cn.s.Dir.CheckPassword(u, pw) {
-			cn.bound, ok = u, true
-		}
+	} else if u := cn.bindName(name); u != "" && cn.s.Dir.CheckPassword(u, pw) {
+		cn.bound, ok = u, true
 	}
 	if !ok {
 		cn.s.lim.Failed(cn.addr, who)
 		cn.s.logf("bind %s from %s: invalid credentials", name, cn.addr)
+		cn.s.audit(seen, cn.addr, false, "refused")
 		cn.send(id, encApp(appBindResponse, result(rcInvalidCredentials, "", "")))
 		return true
 	}
 	cn.s.lim.OK(cn.addr, who)
+	cn.s.audit(seen, cn.addr, true, "")
 	cn.send(id, encApp(appBindResponse, result(rcSuccess, "", "")))
 	return true
 }

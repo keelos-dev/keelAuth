@@ -5,6 +5,8 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"keelauth/internal/authlog"
+	"keelauth/internal/module/ldap"
 	"keelauth/internal/module/phone"
 	"log"
 	"net"
@@ -72,6 +74,10 @@ type Server struct {
 	starting atomic.Bool
 
 	oidcSrv *oidc.Server // the oidc module's provider (native engine; oidcmod.go)
+	ldapSrv *ldap.Server // the ldap module's server (ldapmod.go), for its lockouts
+	// the login record (logins.go)
+	alogOnce sync.Once
+	alogV    *authlog.Log
 	// modClosers: the modules' live listeners by module name (modules.go), closed when a
 	// module is switched off
 	modClosers map[string]io.Closer

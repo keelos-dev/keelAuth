@@ -76,6 +76,9 @@ type Server struct {
 	Dir Directory
 	Log *log.Logger
 	Now func() time.Time // tests
+	// Audit is told of every login at the provider's form (the login record): the name as
+	// typed, the address, and why not ("locked", "refused", "bad_code").
+	Audit func(name, addr string, ok bool, why string)
 
 	keys *keyStore
 	lim  limit.Limiter
@@ -127,6 +130,17 @@ func (s *Server) logf(format string, a ...any) {
 		s.Log.Printf("oidc: "+format, a...)
 	}
 }
+
+func (s *Server) audit(name, addr string, ok bool, why string) {
+	if s.Audit != nil {
+		s.Audit(name, addr, ok, why)
+	}
+}
+
+// Locks: the addresses, accounts and clients ("client:<id>") that wait now after too many
+// failures; Unlock lets one in again.
+func (s *Server) Locks() []limit.Entry   { return s.lim.List() }
+func (s *Server) Unlock(key string) bool { return s.lim.Clear(key) }
 
 // ClientDeleted forgets a client's keys.
 func (s *Server) ClientDeleted(id string) { s.keys.drop(id) }
@@ -366,27 +380,32 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if wait := s.lim.Blocked(ip, user); wait > 0 {
+			s.audit(user, ip, false, "locked")
 			s.page(w, r, loginPage{ret: ret, name: user, err: "too many failed logins: try again in " + wait.Round(time.Second).String()})
 			return
 		}
 		if !good {
 			s.lim.Failed(ip, user)
 			s.logf("login %s from %s: wrong code", user, ip)
+			s.audit(user, ip, false, "bad_code")
 			s.page(w, r, loginPage{ret: ret, name: user, token: tok, err: "the code is wrong"})
 			return
 		}
 		s.lim.OK(ip, user)
+		s.audit(user, ip, true, "")
 		s.newSession(w, user)
 		http.Redirect(w, r, ret, http.StatusSeeOther)
 		return
 	}
 	if wait := s.lim.Blocked(ip, name); wait > 0 {
+		s.audit(name, ip, false, "locked")
 		s.page(w, r, loginPage{ret: ret, name: name, err: "too many failed logins: try again in " + wait.Round(time.Second).String()})
 		return
 	}
 	if name == "" || pw == "" || !s.Dir.CheckPassword(name, pw) {
 		s.lim.Failed(ip, name)
 		s.logf("login %s from %s: refused", name, ip)
+		s.audit(name, ip, false, "refused")
 		s.page(w, r, loginPage{ret: ret, name: name, err: "wrong user name or password"})
 		return
 	}
@@ -397,6 +416,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	s.audit(name, ip, true, "")
 	s.newSession(w, name)
 	http.Redirect(w, r, ret, http.StatusSeeOther)
 }

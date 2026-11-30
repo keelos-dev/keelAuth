@@ -205,7 +205,7 @@ var tools = []Tool{
 		}},
 	{Name: "user_set_features", Title: "Set a user's feature attributes",
 		Description: "Replace a user's values of one or more feature modules that are on, e.g. features = {\"computers\": [{\"name\": \"GYOMU90\", \"address\": \"192.168.1.50\", \"port\": 3389}]} " +
-			"(computers: name 1-32 letters, digits, . _ -, unique in the list; address IPv4 or host name; port 1-65535, default 3389). Also {\"employee\": {\"employeeNumber\": \"11011\", \"employeeType\": \"regular\"}} (the number: digits, nobody else's, of the length the settings fix, may be left out; the type: a code out of the settings' options) and {\"names\": {\"sn\", \"givenName\", \"phoneticLastName\", \"phoneticFirstName\"}}. null clears a module; modules not named stay. A bad value changes nothing and says which row and field.",
+			"(computers: name 1-32 letters, digits, . _ -, unique in the list; address IPv4 or host name; port 1-65535, default 3389; no_clipboard true = the client opens no clipboard, text or files, with that computer). Also {\"employee\": {\"employeeNumber\": \"11011\", \"employeeType\": \"regular\"}} (the number: digits, nobody else's, of the length the settings fix, may be left out; the type: a code out of the settings' options) and {\"names\": {\"sn\", \"givenName\", \"phoneticLastName\", \"phoneticFirstName\"}}. null clears a module; modules not named stay. A bad value changes nothing and says which row and field.",
 		InputSchema: obj(map[string]any{"name": nameProp, "features": map[string]any{"type": "object", "description": "module name -> its value (a list of rows, or one object)"}}, "name", "features"),
 		Annotations: writes,
 		Run: func(api Doer, a map[string]any) (any, error) {

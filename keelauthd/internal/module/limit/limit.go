@@ -94,3 +94,32 @@ func (l *Limiter) OK(keys ...string) {
 		delete(l.m, k)
 	}
 }
+
+// Entry is a key that waits now.
+type Entry struct {
+	Key   string
+	Until time.Time
+}
+
+// List: the keys that wait now.
+func (l *Limiter) List() []Entry {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	now := l.now()
+	var out []Entry
+	for k, f := range l.m {
+		if now.Before(f.until) {
+			out = append(out, Entry{k, f.until})
+		}
+	}
+	return out
+}
+
+// Clear forgets a key (an administrator lets it in again); false: it was not there.
+func (l *Limiter) Clear(key string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, ok := l.m[key]
+	delete(l.m, key)
+	return ok
+}

@@ -118,6 +118,10 @@ replaces anna's list (port defaults to 3389; `null` clears it). Answer:
 {"name": "anna", "features": {"computers": [{"address": "192.168.1.50", "name": "GYOMU90", "port": 3389}]}}
 ```
 
+A row may carry `"no_clipboard": true`: the client then opens no clipboard (text or files) with that
+computer. As with a Remote Desktop Gateway's device redirection settings, it is the client that
+keeps to it.
+
 A bad row is refused as a whole, e.g. `error: computers row 1: address: not an IPv4 address or host name`.
 
 Two more modules hold who a person is in the company: `employee` (`employeeNumber`: digits, nobody

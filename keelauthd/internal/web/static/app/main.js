@@ -13,6 +13,7 @@ import { Overview } from "./overview.js";
 import { Users } from "./users.js";
 import { Groups } from "./groups.js";
 import { Access } from "./access.js";
+import { Logins } from "./logins.js";
 import { Backups } from "./backup.js";
 import { Settings } from "./settings.js";
 import { OwnPassword } from "./password.js";
@@ -126,6 +127,7 @@ function Login({ onLogin, ...page }) {
 
 const tabs = [["#/", "nav.overview", (h) => h === "" || h === "#/"], ["#/users", "nav.users", (h) => h.startsWith("#/users")],
   ["#/groups", "nav.groups", (h) => h.startsWith("#/groups")], ["#/access", "nav.access", (h) => h.startsWith("#/access")],
+  ["#/logins", "nav.logins", (h) => h.startsWith("#/logins")],
   ["#/backup", "nav.backup", (h) => h.startsWith("#/backup")], ["#/settings", "nav.settings", (h) => h.startsWith("#/settings")]];
 
 function Nav({ hash, alerts, cls }) {
@@ -206,6 +208,7 @@ function App() {
   else if (hash.startsWith("#/users")) body = html`<${Users} />`;
   else if (hash.startsWith("#/groups")) body = html`<${Groups} />`;
   else if (hash.startsWith("#/access")) body = html`<${Access} sub=${hash.split("/")[2] || ""} status=${status} />`;
+  else if (hash.startsWith("#/logins")) body = html`<${Logins} sub=${hash.split("/")[2] || ""} />`;
   else if (hash.startsWith("#/backup")) body = html`<${Backups} />`;
   else if (hash.startsWith("#/settings")) body = html`<${Settings} sub=${hash.split("/")[2] || ""} session=${session} />`;
   else if (hash.startsWith("#/password")) body = html`<div class="card ka-pw"><${OwnPassword} session=${session} onDone=${() => { location.hash = "#/"; }} /><${Phones} /><${Totp} /></div>`;

@@ -52,6 +52,16 @@ func TestFeatureComputers(t *testing.T) {
 	if rev() == before {
 		t.Fatal("a feature change did not bump the revision")
 	}
+	// the clipboard closed for one computer: kept as given, left out where it was not said
+	closed := []map[string]any{{"name": "GYOMU90", "address": "192.168.1.50", "no_clipboard": true}, {"name": "dev-box", "address": "pc1.office.lan", "port": 3390, "no_clipboard": false}, {"name": "third", "address": "192.168.1.51"}}
+	u = r.ok("PATCH", "/v1/users/alice", map[string]any{"features": map[string]any{"computers": closed}})
+	if got, _ = json.Marshal(u["features"]); string(got) != `{"computers":[{"address":"192.168.1.50","name":"GYOMU90","no_clipboard":true,"port":3389},{"address":"pc1.office.lan","name":"dev-box","no_clipboard":false,"port":3390},{"address":"192.168.1.51","name":"third","port":3389}]}` {
+		t.Fatalf("no_clipboard: %s", got)
+	}
+	if code, out, _ := r.call("PATCH", "/v1/users/alice", "", map[string]any{"features": map[string]any{"computers": []map[string]any{{"name": "A", "address": "10.0.0.1", "no_clipboard": "yes"}}}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "row 1: no_clipboard: true or false") {
+		t.Fatalf("no_clipboard as text: %d %v", code, out)
+	}
+	r.ok("PATCH", "/v1/users/alice", map[string]any{"features": map[string]any{"computers": pcs}})
 	// checks: each says where; a refused value changes nothing
 	for _, c := range []struct {
 		rows []map[string]any

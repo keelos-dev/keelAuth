@@ -1,6 +1,8 @@
 package auth
 
 import (
+	"keelauth/internal/authlog"
+	"errors"
 	"encoding/base64"
 	"net/http"
 	"slices"
@@ -57,6 +59,18 @@ func (s *Server) dropPhones(user, why string) {
 	}
 }
 
+func (p phoneStore) SetEncKey(id, encKey string) error {
+	return p.s.update(func(st *State) error {
+		for i := range st.Phones {
+			if st.Phones[i].ID == id {
+				st.Phones[i].EncKey = encKey
+				return nil
+			}
+		}
+		return notFound("no phone %q", id)
+	}, true)
+}
+
 func (p phoneStore) Touch(id, when string) error {
 	return p.s.update(func(st *State) error {
 		for i := range st.Phones {
@@ -105,11 +119,13 @@ func (s *Server) postPhoneEnroll(r *http.Request) (any, error) {
 	}
 	var req struct {
 		Code, Name, Platform, Key, Sig string
+		EncKey string `json:"enc_key"`
+		EncSig string `json:"enc_sig"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
 	}
-	d, err := s.phone().Enrol(req.Code, strings.TrimSpace(req.Name), req.Platform, req.Key, req.Sig)
+	d, err := s.phone().Enrol(req.Code, strings.TrimSpace(req.Name), req.Platform, req.Key, req.Sig, req.EncKey, req.EncSig)
 	if err != nil {
 		s.Log.Printf("phone enrol from %s: %v", r.RemoteAddr, err)
 		return nil, coded(http.StatusForbidden, "enrol", "%v", err)
@@ -121,6 +137,30 @@ func (s *Server) postPhoneEnroll(r *http.Request) (any, error) {
 	}
 	brand, _ := oidcDir{s}.Brand()
 	return map[string]any{"device": d.ID, "user": d.User, "display_name": display, "origin": s.Origin(), "brand": brand}, nil
+}
+
+// postPhoneEncKey: a phone enrolled without a second key adds one (docs/04 §10), once.
+func (s *Server) postPhoneEncKey(r *http.Request) (any, error) {
+	if err := s.phoneOff(); err != nil {
+		return nil, err
+	}
+	var req struct {
+		Device string `json:"device"`
+		EncKey string `json:"enc_key"`
+		Sig    string `json:"sig"`
+	}
+	if err := decode(r, &req); err != nil {
+		return nil, err
+	}
+	if err := s.phone().AddEncKey(req.Device, req.EncKey, req.Sig); err != nil {
+		if errors.Is(err, phone.ErrHasEncKey) {
+			return nil, coded(http.StatusConflict, "has_enc_key", "%v", err)
+		}
+		s.Log.Printf("phone enc key from %s: %v", r.RemoteAddr, err)
+		return nil, coded(http.StatusForbidden, "enc_key", "%v", err)
+	}
+	s.Log.Printf("phone %s: second key added from %s", req.Device, r.RemoteAddr)
+	return map[string]any{"ok": true}, nil
 }
 
 func (s *Server) postPhoneApprove(r *http.Request) (any, error) {
@@ -185,6 +225,7 @@ func (s *Server) PhonePoll(id, poll string) (state, user string) {
 	state, user, dev := s.phone().Take(id, poll)
 	if state == "approved" {
 		s.Log.Printf("sso login %s by phone %s", user, dev)
+		s.logLogin(authlog.OIDC, user, "", "phone", "")
 	}
 	return state, user
 }
@@ -198,6 +239,7 @@ type phoneOut struct {
 	Platform string `json:"platform,omitempty"`
 	Created  string `json:"created"`
 	LastUsed string `json:"last_used,omitempty"`
+	EncKey   string `json:"enc_key,omitempty"` // public; "" = this phone cannot open boxes
 }
 
 // phoneUser: whose phones: the caller's, or ?user= / {"user"} for an administrator.
@@ -227,7 +269,7 @@ func (s *Server) getPhones(r *http.Request) (any, error) {
 	out := []phoneOut{}
 	for _, d := range s.State().Phones {
 		if d.User == user {
-			out = append(out, phoneOut{d.ID, d.User, d.Name, d.Platform, d.Created, d.LastUsed})
+			out = append(out, phoneOut{d.ID, d.User, d.Name, d.Platform, d.Created, d.LastUsed, d.EncKey})
 		}
 	}
 	return map[string]any{"phones": out, "enabled": s.moduleOn("phone"), "user": user}, nil
@@ -258,7 +300,7 @@ func (s *Server) getPhoneEnrolment(r *http.Request) (any, error) {
 	state, d := s.phone().EnrolmentState(r.PathValue("id"))
 	out := map[string]any{"state": state}
 	if d != nil {
-		out["phone"] = phoneOut{d.ID, d.User, d.Name, d.Platform, d.Created, d.LastUsed}
+		out["phone"] = phoneOut{d.ID, d.User, d.Name, d.Platform, d.Created, d.LastUsed, d.EncKey}
 	}
 	return out, nil
 }

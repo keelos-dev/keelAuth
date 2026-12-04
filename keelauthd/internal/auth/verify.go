@@ -44,6 +44,9 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 		Name     string `json:"name"`
 		Password string `json:"password"`
 		Code     string `json:"code"`
+		// Client: the address the person came from, as the service saw it. Optional; kept in
+		// the login record beside the service's own address, and used for nothing else.
+		Client string `json:"client"`
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -64,7 +67,7 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 	if key != nil {
 		via = key.Name
 	}
-	rec := func(why string) { s.logLogin(authlog.Verify, name, r.RemoteAddr, via, why) }
+	rec := func(why string) { s.logLogin(authlog.Verify, name, r.RemoteAddr, clientAddr(req.Client), via, why) }
 	if s.sessions.blocked(name, now) {
 		rec(authlog.Locked)
 		return nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
@@ -119,7 +122,7 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 	}
 	if self && len(s.selfNeeds(name, key)) > 0 {
 		s.Log.Printf("verify %s for %s: setting up not finished (%s)", name, who, strings.Join(s.selfNeeds(name, key), ", "))
-		return nil, coded(http.StatusForbidden, "setup_needed", "the password or the authenticator app is still to be set up (POST /v1/sync/self says which)")
+		return nil, s.setupNeeded(name, key)
 	}
 	s.sessions.ok(name)
 	s.Log.Printf("verify %s for %s: ok", name, who)
@@ -146,8 +149,9 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 // then a wait), and the gateway asks only after its own proof held.
 func (s *Server) postSyncVerifyCode(r *http.Request) (any, error) {
 	var req struct {
-		Name string `json:"name"`
-		Code string `json:"code"`
+		Name   string `json:"name"`
+		Code   string `json:"code"`
+		Client string `json:"client"` // as in verify
 	}
 	if err := decode(r, &req); err != nil {
 		return nil, err
@@ -163,7 +167,9 @@ func (s *Server) postSyncVerifyCode(r *http.Request) (any, error) {
 	if !ValidUserName(name) || name == BindAccount || strings.TrimSpace(req.Code) == "" {
 		return nil, badCode
 	}
-	rec := func(why string) { s.logLogin(authlog.Verify, name, r.RemoteAddr, key.Name, why) }
+	rec := func(why string) {
+		s.logLogin(authlog.Verify, name, r.RemoteAddr, clientAddr(req.Client), key.Name, why)
+	}
 	if s.sessions.blocked(name, now) {
 		rec(authlog.Locked)
 		return nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
@@ -193,7 +199,7 @@ func (s *Server) postSyncVerifyCode(r *http.Request) (any, error) {
 		return nil, badCode
 	}
 	if len(s.selfNeeds(name, key)) > 0 {
-		return nil, coded(http.StatusForbidden, "setup_needed", "the password or the authenticator app is still to be set up (POST /v1/sync/self says which)")
+		return nil, s.setupNeeded(name, key)
 	}
 	s.sessions.ok(name)
 	s.Log.Printf("verify code %s for sync key %s: ok", name, key.Name)

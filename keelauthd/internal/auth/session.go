@@ -294,7 +294,7 @@ func (s *Server) postLogin(r *http.Request) (any, error) {
 	if !ValidUserName(name) || name == BindAccount || req.Password == "" {
 		return nil, coded(http.StatusUnauthorized, "bad_login", "wrong user name or password")
 	}
-	rec := func(why string) { s.logLogin(authlog.Web, name, r.RemoteAddr, "", why) }
+	rec := func(why string) { s.logLogin(authlog.Web, name, r.RemoteAddr, "", "", why) }
 	if s.sessions.blocked(name, now) {
 		rec(authlog.Locked)
 		return nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
@@ -347,7 +347,7 @@ func (s *Server) loginAs(r *http.Request, u *engine.User, how string) SessionInf
 	if strings.HasPrefix(how, "phone") {
 		via = "phone"
 	}
-	s.logLogin(authlog.Web, name, r.RemoteAddr, via, "")
+	s.logLogin(authlog.Web, name, r.RemoteAddr, "", via, "")
 	in := s.info(name, admin, se.CSRF)
 	in.Timezone = s.zoneFor(r)
 	return in

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"fmt"
+	"keelauth/internal/authlog"
 	"net/http"
 	"strings"
 	"time"
@@ -169,7 +170,7 @@ func (s *Server) settingsOut(r *http.Request) map[string]any {
 	mode, _, _, _ := s.OriginInfo()
 	minLen, strength := st.PasswordPolicy()
 	return map[string]any{"domain": st.Domain, "origin": s.Origin(), "origin_mode": mode, "https_listen": st.HTTPSListen,
-		"backup_keep": st.BackupKeep, "ldap_port": st.LDAPPort, "fingerprint": s.Fingerprint(),
+		"backup_keep": st.BackupKeep, "login_keep": s.alog().KeepDays(), "ldap_port": st.LDAPPort, "fingerprint": s.Fingerprint(),
 		"password_min_length": minLen, "password_strength": strength,
 		// timezone: keelAuth's own (standalone); managed by keel the page uses keel's (timezone_in_use)
 		"timezone": tz, "timezone_in_use": s.zoneFor(r), "timezone_from_keel": s.managed(),
@@ -182,6 +183,7 @@ func (s *Server) getSettings(r *http.Request) (any, error) { return s.settingsOu
 func (s *Server) putSettings(r *http.Request) (any, error) {
 	var req struct {
 		BackupKeep        *int    `json:"backup_keep"`
+		LoginKeep         *int    `json:"login_keep"`
 		Timezone          *string `json:"timezone"`
 		PasswordMinLength *int    `json:"password_min_length"`
 		PasswordStrength  *string `json:"password_strength"`
@@ -264,6 +266,15 @@ func (s *Server) putSettings(r *http.Request) (any, error) {
 			return nil, err
 		}
 		s.prune()
+	}
+	if req.LoginKeep != nil {
+		if *req.LoginKeep < authlog.MinKeep || *req.LoginKeep > authlog.MaxKeep {
+			return nil, bad("login_keep: 30 to 3650")
+		}
+		if err := s.update(func(st *State) error { st.LoginKeep = *req.LoginKeep; return nil }, false); err != nil {
+			return nil, err
+		}
+		s.alog().Prune() // a shorter time removes the older days now
 	}
 	return s.settingsOut(r), nil
 }

@@ -91,3 +91,35 @@ func TestMemory(t *testing.T) {
 		t.Fatalf("%+v", f)
 	}
 }
+
+// The keep time is a setting: KeepFn is asked at each prune, and Prune applies a change at
+// once (a shorter time removes the older days now, a longer one keeps them).
+func TestKeepSetting(t *testing.T) {
+	dir := t.TempDir()
+	now := time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
+	for _, back := range []int{0, 50, 100, 200, 400} {
+		d := now.AddDate(0, 0, -back).Format("2006-01-02")
+		if err := os.WriteFile(filepath.Join(dir, d+".log"), []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	keep := 365
+	l := &Log{Dir: dir, Now: func() time.Time { return now }, KeepFn: func() int { return keep }}
+	left := func() int {
+		es, _ := os.ReadDir(dir)
+		return len(es)
+	}
+	l.Prune()
+	if l.KeepDays() != 365 || left() != 4 {
+		t.Fatalf("365 days: keep %d, %d files left, want 4", l.KeepDays(), left())
+	}
+	keep = 90
+	l.Prune()
+	if left() != 2 {
+		t.Fatalf("90 days: %d files left, want 2", left())
+	}
+	keep = 0 // not set: the default
+	if l.KeepDays() != DefaultKeep {
+		t.Fatalf("not set: %d, want %d", l.KeepDays(), DefaultKeep)
+	}
+}

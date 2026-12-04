@@ -78,6 +78,9 @@ type Server struct {
 	// the login record (logins.go)
 	alogOnce sync.Once
 	alogV    *authlog.Log
+	// loginKeepV: the state's login_keep, kept beside the state so that the record can ask
+	// for it without the state's lock (a login is written from many places)
+	loginKeepV atomic.Int32
 	// modClosers: the modules' live listeners by module name (modules.go), closed when a
 	// module is switched off
 	modClosers map[string]io.Closer
@@ -104,6 +107,7 @@ func NewServer(sy sys.Sys, eng engine.Engine, data, version string, lg *log.Logg
 	s := &Server{Sys: sy, Eng: eng, Data: data, Version: version, Log: lg, st: st, started: time.Now(),
 		sessions: newSessions(), unlockedCh: make(chan struct{})}
 	s.sessions.save = s.saveSessions
+	s.loginKeepV.Store(int32(st.LoginKeep))
 	if created {
 		st.ClosedDefault = true // nothing to keep open (access.go)
 		if err := SaveState(sy, data, st); err != nil {
@@ -143,6 +147,7 @@ func (s *Server) update(f func(st *State) error, bump bool) error {
 		return err
 	}
 	s.st = st
+	s.loginKeepV.Store(int32(st.LoginKeep))
 	return nil
 }
 

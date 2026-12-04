@@ -197,6 +197,11 @@ func reseal(st *State, from, to *secret.Box) error {
 		if err := re(&u.NT); err != nil {
 			return err
 		}
+		if u.TOTP != "" { // the authenticator's secret (totpmod.go): without it, every code is wrong after a restore
+			if err := re(&u.TOTP); err != nil {
+				return err
+			}
+		}
 	}
 	for i := range st.Radius.Clients {
 		if err := re(&st.Radius.Clients[i].Secret); err != nil {

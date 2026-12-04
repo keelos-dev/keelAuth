@@ -138,6 +138,8 @@ type State struct {
 	APIKeys       []Token `json:"api_keys"`
 	Revision      int64   `json:"revision"`
 	BackupKeep    int     `json:"backup_keep"`
+	// LoginKeep: how many days the login record is kept (docs/08); 0 = authlog.DefaultKeep
+	LoginKeep     int     `json:"login_keep,omitempty"`
 	LastBackup    string  `json:"last_backup,omitempty"`
 	// SnapHourly / SnapDaily: how many ZFS snapshots of the data disk to keep (pull.go; nil =
 	// the defaults 24 / 30). Pull: the backup machine's token and last fetch.

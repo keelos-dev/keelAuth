@@ -225,7 +225,7 @@ func (s *Server) PhonePoll(id, poll string) (state, user string) {
 	state, user, dev := s.phone().Take(id, poll)
 	if state == "approved" {
 		s.Log.Printf("sso login %s by phone %s", user, dev)
-		s.logLogin(authlog.OIDC, user, "", "phone", "")
+		s.logLogin(authlog.OIDC, user, "", "", "phone", "")
 	}
 	return state, user
 }

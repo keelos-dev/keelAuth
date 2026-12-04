@@ -28,8 +28,15 @@ func TestLoginRecord(t *testing.T) {
 	// a sync key's verify shares the counter and is recorded with the key's name
 	k := r.ok("POST", "/v1/sync/keys", map[string]any{"name": "portal", "all": true, "secrets": false})
 	key := "Bearer " + k["key"].(string)
-	if code, out, _ := r.call("POST", "/v1/sync/verify", key, map[string]any{"name": "bob", "password": "purple-ladder-3"}); code != 429 {
+	// "client": where the person sat, as the gateway says; kept beside the gateway's own address
+	if code, out, _ := r.call("POST", "/v1/sync/verify", key, map[string]any{"name": "bob", "password": "purple-ladder-3", "client": " 198.51.100.7 "}); code != 429 {
 		t.Fatalf("verify while locked: %d %v", code, out)
+	}
+	if x := r.ok("GET", "/v1/logins?limit=1", nil)["logins"].([]any)[0].(map[string]any); x["client"] != "198.51.100.7" || x["from"] == "" || x["from"] == x["client"] {
+		t.Fatalf("client: %v", x)
+	}
+	if got := clientAddr("<b>x</b>"); got != "" { // not an address: left out
+		t.Fatalf("clientAddr: %q", got)
 	}
 
 	all := r.ok("GET", "/v1/logins", nil)

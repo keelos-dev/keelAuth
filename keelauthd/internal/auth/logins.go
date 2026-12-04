@@ -20,7 +20,7 @@ import (
 // alog is the login record: on the VM's data disk, in memory otherwise (tests).
 func (s *Server) alog() *authlog.Log {
 	s.alogOnce.Do(func() {
-		s.alogV = &authlog.Log{Now: s.now}
+		s.alogV = &authlog.Log{Now: s.now, KeepFn: func() int { return int(s.loginKeepV.Load()) }}
 		if s.Real { // tests run on a made-up system: nothing of theirs goes to the real disk
 			s.alogV.Dir = filepath.Join(s.Data, "authlog")
 		}
@@ -49,9 +49,20 @@ func seenName(name string) string {
 	return ""
 }
 
-// logLogin writes one entry. why "" = it was let in.
-func (s *Server) logLogin(entry, name, from, via, why string) {
-	e := authlog.Event{Name: seenName(name), Entry: entry, From: hostOf(from), Via: via, OK: why == "", Why: why}
+// clientAddr: the address a gateway says the person came from ("client" in the verify and
+// self-service calls): kept only when it is an address, in its plain form.
+func clientAddr(v string) string {
+	if ip := net.ParseIP(strings.TrimSpace(v)); ip != nil {
+		return ip.String()
+	}
+	return ""
+}
+
+// logLogin writes one entry. why "" = it was let in. from is who called keelAuth; client is
+// where the person sat when a gateway asked for them (clientAddr; "" at the other doors).
+// client is what the gateway says, for the record only: nothing is counted or locked by it.
+func (s *Server) logLogin(entry, name, from, client, via, why string) {
+	e := authlog.Event{Name: seenName(name), Entry: entry, From: hostOf(from), Client: client, Via: via, OK: why == "", Why: why}
 	if e.OK && (e.Name == BindAccount || strings.HasPrefix(e.Name, "device:")) {
 		s.alog().AddQuiet(e) // a device binds all day
 		return
@@ -70,7 +81,7 @@ func (s *Server) moduleAudit(entry string) func(name, addr string, ok bool, why 
 		if why == authlog.Refused && !strings.HasPrefix(name, "device:") {
 			why = s.whyRefused(name)
 		}
-		s.logLogin(entry, name, addr, "", why)
+		s.logLogin(entry, name, addr, "", "", why)
 	}
 }
 
@@ -121,7 +132,7 @@ func (s *Server) getLogins(r *http.Request) (any, error) {
 		}
 	}
 	es, more := s.alog().Find(q)
-	return map[string]any{"logins": es, "more": more, "keep_days": authlog.DefaultKeep}, nil
+	return map[string]any{"logins": es, "more": more, "keep_days": s.alog().KeepDays()}, nil
 }
 
 // ---- lockouts ----

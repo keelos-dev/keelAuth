@@ -49,6 +49,9 @@ type Event struct {
 	Via   string    `json:"via,omitempty"`  // through what: a sync key, a RADIUS client, "phone", "token"
 	OK    bool      `json:"ok"`
 	Why   string    `json:"why,omitempty"`
+	// Client: when From is a gateway asking for somebody (verify, self): the address that
+	// person came from, as the gateway reports it. Shown, never counted or locked by.
+	Client string `json:"client,omitempty"`
 }
 
 // Last is what is remembered per account.
@@ -59,6 +62,8 @@ type Last struct {
 
 const (
 	DefaultKeep     = 90
+	MinKeep         = 30   // a setting below this is taken for a slip
+	MaxKeep         = 3650 // ten years
 	DefaultMaxBytes = 256 << 20
 	lockedEvery     = time.Minute // one "locked" entry per account, door and address in this time
 	quietEvery      = time.Hour   // Quiet successes (device accounts binding all day)
@@ -68,6 +73,9 @@ const (
 type Log struct {
 	Dir      string
 	Keep     int   // days, 0 = DefaultKeep
+	// KeepFn, when set, is asked instead of Keep each time the record is pruned (the
+	// setting login_keep; 0 = DefaultKeep). It must not take the caller's locks.
+	KeepFn   func() int
 	MaxBytes int64 // 0 = DefaultMaxBytes
 	Now      func() time.Time
 
@@ -177,7 +185,7 @@ func (l *Log) add(e Event, quiet bool) {
 	l.load()
 	now := l.now()
 	if every := l.every(e, quiet); every > 0 {
-		k := e.Entry + "\x00" + e.Name + "\x00" + e.From + "\x00" + e.Why
+		k := e.Entry + "\x00" + e.Name + "\x00" + e.From + "\x00" + e.Client + "\x00" + e.Why
 		if t, ok := l.seen[k]; ok && now.Sub(t) < every {
 			return
 		}
@@ -234,6 +242,34 @@ func (l *Log) every(e Event, quiet bool) time.Duration {
 	return 0
 }
 
+// KeepDays is how many days are kept now.
+func (l *Log) KeepDays() int {
+	keep := l.Keep
+	if l.KeepFn != nil {
+		keep = l.KeepFn()
+	}
+	if keep <= 0 {
+		keep = DefaultKeep
+	}
+	return keep
+}
+
+// Prune applies the keep time now (after the setting changed) instead of at the next
+// day's first entry. A shorter time removes the older days at once.
+func (l *Log) Prune() {
+	if l.Dir == "" {
+		return
+	}
+	now := time.Now().UTC()
+	if l.Now != nil {
+		now = l.Now().UTC()
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.pruned = ""
+	l.prune(now)
+}
+
 // prune removes the days past Keep, then the oldest days while the directory is over
 // MaxBytes (never today's). Once a day, when the day's file is opened.
 func (l *Log) prune(now time.Time) {
@@ -241,10 +277,7 @@ func (l *Log) prune(now time.Time) {
 		return
 	}
 	l.pruned = dayOf(now)
-	keep := l.Keep
-	if keep <= 0 {
-		keep = DefaultKeep
-	}
+	keep := l.KeepDays()
 	max := l.MaxBytes
 	if max <= 0 {
 		max = DefaultMaxBytes

@@ -53,26 +53,34 @@ func (s *Server) totpSetAt(name string) string {
 
 // totpCheck verifies a code for the user (once per time step).
 func (s *Server) totpCheck(name, code string) bool {
+	ok, _ := s.totpCheckWhy(name, code)
+	return ok
+}
+
+// totpCheckWhy: totpCheck, and when refused whether the code was right but already used
+// (replay: a front end asking twice with what the person typed once is no guess, and is not
+// counted as a wrong try; it is refused all the same).
+func (s *Server) totpCheckWhy(name, code string) (ok, replay bool) {
 	d := s.State().Users[name]
 	if d == nil || d.TOTP == "" {
-		return false
+		return false, false
 	}
 	secret, err := s.box.Open(d.TOTP)
 	if err != nil {
 		s.Log.Printf("totp %s: %v", name, err)
-		return false
+		return false, false
 	}
 	ok, step := totp.Verify(secret, code, s.now())
 	if !ok {
-		return false
+		return false, false
 	}
 	totpMu.Lock()
 	defer totpMu.Unlock()
 	if totpLast[name] >= step {
-		return false
+		return false, true
 	}
 	totpLast[name] = step
-	return true
+	return true, false
 }
 
 // totpUsed marks the step a code was accepted at outside totpCheck (the code that confirmed a

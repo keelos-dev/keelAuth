@@ -167,6 +167,10 @@ func TestMasterKeyMigration(t *testing.T) {
 func TestBackupNeedsRecoveryKey(t *testing.T) {
 	a := newRig(t)
 	a.ok("POST", "/v1/users", map[string]any{"name": "anna", "password": "Keel-Auth-2026"})
+	const totpSecret = "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP" // anna's authenticator
+	if err := a.s.totpSave("anna", totpSecret); err != nil {
+		t.Fatal(err)
+	}
 	name := a.ok("POST", "/v1/backups", nil)["name"].(string)
 	raw := a.sy.Files["/data/keelauth/backups/"+name]
 	dl := httptest.NewRequest("GET", "/v1/backups/"+name, nil) // what the page's Download gets
@@ -213,6 +217,10 @@ func TestBackupNeedsRecoveryKey(t *testing.T) {
 	b.ok("POST", "/v1/backups/"+name+"/restore", map[string]any{"recovery_key": secret.RecoveryKey(ka)})
 	if nt, _ := b.s.box.Open(b.s.State().Users["anna"].NT); nt != secret.NTHash("Keel-Auth-2026") {
 		t.Error("NT hash not readable after the restore with the recovery key")
+	}
+	// the authenticator too (2026-12-02: reseal left it under the old key, every code was wrong)
+	if got, err := b.s.box.Open(b.s.State().Users["anna"].TOTP); err != nil || got != totpSecret {
+		t.Errorf("authenticator secret not readable after the restore: %q %v", got, err)
 	}
 	if bytes.Equal(a.s.master, b.s.master) {
 		t.Error("the restore took over the other keelAuth's master key")

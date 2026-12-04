@@ -4,7 +4,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { api, html } from "./api.js";
 import { fmtTime, t, tr } from "./i18n.js";
-import { ask, Spinner, toast } from "./ui.js";
+import { ask, FormDialog, Spinner, toast } from "./ui.js";
 
 const fail = (e) => toast(e.message, 8000);
 const enc = encodeURIComponent;
@@ -31,11 +31,22 @@ function Lockouts({ list, onChange }) {
     <p class="muted small">${t("logins.lockednote")}</p></div>`;
 }
 
+// KeepDialog: how many days the record is kept (the setting login_keep).
+function KeepDialog({ keep, onClose, onDone }) {
+  const [k, setK] = useState(keep);
+  const save = async () => { await api("PUT", "v1/settings", { login_keep: Number(k) }); onDone(); };
+  return html`<${FormDialog} title=${t("logins.keep")} submit=${t("save")} onSubmit=${save} onClose=${onClose}>
+    <label>${t("logins.keepn")}<input type="number" min="30" max="3650" required value=${k} onInput=${(e) => setK(e.target.value)} /></label>
+    <p class="muted small">${t("logins.keepnote")}</p>
+  <//>`;
+}
+
 export function Logins({ sub }) {
   const name = sub ? decodeURIComponent(sub) : ""; // one account's record
   const [rows, setRows] = useState(null);
   const [more, setMore] = useState(false);
   const [keep, setKeep] = useState(90);
+  const [dlg, setDlg] = useState(false);
   const [locks, setLocks] = useState([]);
   const [q, setQ] = useState("");
   const [ok, setOk] = useState("");
@@ -62,7 +73,8 @@ export function Logins({ sub }) {
       <tbody>${rows.map((e) => html`<tr><td class="nowrap">${fmtTime(e.t)}</td>
         <td class="nowrap">${e.name ? (name ? e.name : html`<a href=${"#/logins/" + enc(e.name)}>${e.name}</a>`) : html`<span class="muted">${t("logins.noname")}</span>`}</td>
         <td class="nowrap">${e.ok ? html`<span class="badge ok">${t("logins.ok")}</span>` : html`<span class="badge" style="color:var(--danger);border-color:var(--danger)">${whyText(e.why)}</span>`}</td>
-        <td class="nowrap">${doorName(e.entry)}</td><td class="mono nowrap">${e.from || "–"}</td><td>${e.via === "phone" ? t("logins.byphone") : e.via || "–"}</td></tr>`)}</tbody></table></div>`}
+        <td class="nowrap">${doorName(e.entry)}</td><td class="mono nowrap">${e.client || e.from || "–"}</td><td class="nowrap">${e.via === "phone" ? t("logins.byphone") : e.via || "–"}${e.client && e.from ? html` <span class="muted small mono">${e.from}</span>` : ""}</td></tr>`)}</tbody></table></div>`}
     ${more && html`<div class="actions"><button class="btn" onClick=${older}>${t("logins.older")}</button></div>`}
-    <p class="muted small">${t("logins.note", keep)}</p></div>`;
+    <p class="muted small">${t("logins.note", keep)} <a href="#" onClick=${(e) => { e.preventDefault(); setDlg(true); }}>${t("logins.keep")}</a></p>
+    ${dlg && html`<${KeepDialog} keep=${keep} onClose=${() => setDlg(false)} onDone=${() => { setDlg(false); load(); }} />`}</div>`;
 }

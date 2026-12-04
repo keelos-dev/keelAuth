@@ -65,6 +65,10 @@ type selfReq struct {
 	Code        string `json:"code"`
 	NewPassword string `json:"new_password"`
 	NewCode     string `json:"new_code"`
+	// SetupTicket: from verify's setup_needed answer, in place of Code (setupticket.go)
+	SetupTicket string `json:"setup_ticket"`
+	// Client: the address the person came from, as the front end saw it (the login record)
+	Client string `json:"client"`
 	// Features: the person's own values of self_edit feature modules (features.go)
 	Features map[string]json.RawMessage `json:"features"`
 }
@@ -90,7 +94,7 @@ func (s *Server) selfProve(r *http.Request) (*selfReq, *engine.User, *Token, err
 	}
 	// the login record: only what went wrong (a front end calls these several times per visit;
 	// its verify is the entry of the login itself)
-	rec := func(why string) { s.logLogin(authlog.Self, name, r.RemoteAddr, key.Name, why) }
+	rec := func(why string) { s.logLogin(authlog.Self, name, r.RemoteAddr, clientAddr(req.Client), key.Name, why) }
 	if s.sessions.blocked(name, now) {
 		rec(authlog.Locked)
 		return nil, nil, nil, coded(http.StatusTooManyRequests, "too_many", "too many failed logins: wait a few minutes")
@@ -117,13 +121,15 @@ func (s *Server) selfProve(r *http.Request) (*selfReq, *engine.User, *Token, err
 	if !s.allowed(name, consumerOfSync(c)) {
 		return nil, nil, nil, coded(http.StatusForbidden, "not_allowed", "this account may not use this service")
 	}
-	if s.totpNeeded(name) {
+	if s.totpNeeded(name) && !s.setupTicketHolds(req.SetupTicket, name, key) {
 		if strings.TrimSpace(req.Code) == "" {
 			return nil, nil, nil, coded(http.StatusUnauthorized, "totp_required", "enter the code from your authenticator app")
 		}
-		if !s.totpCheck(name, req.Code) {
-			s.sessions.fail(name, now)
-			s.Log.Printf("self %s for sync key %s: wrong code", name, key.Name)
+		if ok, replay := s.totpCheckWhy(name, req.Code); !ok {
+			if !replay {
+				s.sessions.fail(name, now)
+			}
+			s.Log.Printf("self %s for sync key %s: wrong code (replay %v)", name, key.Name, replay)
 			rec(authlog.BadCode)
 			return nil, nil, nil, coded(http.StatusUnauthorized, "bad_code", "the code is wrong")
 		}
@@ -181,6 +187,9 @@ func (s *Server) postSelfPassword(r *http.Request) (any, error) {
 		return nil, err
 	}
 	s.sessions.dropUser(req.Name)
+	if len(s.selfNeeds(req.Name, key)) == 0 {
+		setupDrop(req.Name)
+	}
 	s.Log.Printf("self %s for sync key %s: password changed", req.Name, key.Name)
 	return s.selfStatus(req.Name, key)
 }
@@ -217,6 +226,9 @@ func (s *Server) postSelfTOTPConfirm(r *http.Request) (any, error) {
 		return nil, err
 	}
 	totpUsed(req.Name, step)
+	if len(s.selfNeeds(req.Name, key)) == 0 {
+		setupDrop(req.Name)
+	}
 	s.Log.Printf("self %s for sync key %s: authenticator set up", req.Name, key.Name)
 	return s.selfStatus(req.Name, key)
 }

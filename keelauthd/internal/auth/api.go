@@ -21,21 +21,28 @@ type apiError struct {
 	Status int
 	Msg    string
 	Code   string
+	// Extra: more fields beside error and code (verify's setup_needed carries the status)
+	Extra map[string]any
 }
 
 func (e *apiError) Error() string { return e.Msg }
 
 func bad(format string, a ...any) error {
-	return &apiError{http.StatusBadRequest, fmt.Sprintf(format, a...), ""}
+	return &apiError{Status: http.StatusBadRequest, Msg: fmt.Sprintf(format, a...)}
 }
 func notFound(format string, a ...any) error {
-	return &apiError{http.StatusNotFound, fmt.Sprintf(format, a...), ""}
+	return &apiError{Status: http.StatusNotFound, Msg: fmt.Sprintf(format, a...)}
 }
 func conflict(format string, a ...any) error {
-	return &apiError{http.StatusConflict, fmt.Sprintf(format, a...), ""}
+	return &apiError{Status: http.StatusConflict, Msg: fmt.Sprintf(format, a...)}
 }
 func coded(status int, code, format string, a ...any) error {
-	return &apiError{status, fmt.Sprintf(format, a...), code}
+	return &apiError{Status: status, Msg: fmt.Sprintf(format, a...), Code: code}
+}
+
+// codedWith: coded, with more fields in the answer (error and code win over the same names).
+func codedWith(status int, code string, extra map[string]any, format string, a ...any) error {
+	return &apiError{Status: status, Msg: fmt.Sprintf(format, a...), Code: code, Extra: extra}
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
@@ -51,7 +58,11 @@ func writeErr(w http.ResponseWriter, err error) {
 	var we *engine.WeakPasswordError
 	switch {
 	case errors.As(err, &ae):
-		m := map[string]string{"error": ae.Msg}
+		m := map[string]any{}
+		for k, v := range ae.Extra {
+			m[k] = v
+		}
+		m["error"] = ae.Msg
 		if ae.Code != "" {
 			m["code"] = ae.Code
 		}

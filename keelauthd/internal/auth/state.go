@@ -222,6 +222,34 @@ func (s *State) normalize() {
 	if s.BackupKeep <= 0 {
 		s.BackupKeep = DefaultKeep
 	}
+	for _, u := range s.Users {
+		u.turnClipboard()
+	}
+}
+
+// turnClipboard: rows of the computers list kept before 2026-12-07 said "no_clipboard" (true =
+// closed, left out = open); they now say "clipboard" (true = open, and always there). A row
+// without it is turned over, so every computer keeps what it had.
+func (u *UserData) turnClipboard() {
+	raw := u.Features["computers"]
+	var rows []map[string]any
+	if len(raw) == 0 || json.Unmarshal(raw, &rows) != nil {
+		return
+	}
+	changed := false
+	for _, r := range rows {
+		if _, ok := r["clipboard"]; !ok {
+			r["clipboard"] = r["no_clipboard"] != true
+			changed = true
+		}
+		if _, ok := r["no_clipboard"]; ok {
+			delete(r, "no_clipboard")
+			changed = true
+		}
+	}
+	if changed {
+		u.Features["computers"], _ = json.Marshal(rows)
+	}
 }
 
 // Clone is a deep copy, so a change can be prepared and thrown away.

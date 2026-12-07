@@ -46,20 +46,24 @@ func TestFeatureComputers(t *testing.T) {
 	before = rev()
 	u := r.ok("PATCH", "/v1/users/alice", map[string]any{"features": map[string]any{"computers": pcs}})
 	got, _ := json.Marshal(u["features"])
-	if string(got) != `{"computers":[{"address":"192.168.1.50","name":"GYOMU90","port":3389},{"address":"pc1.office.lan","name":"dev-box","port":3390}]}` {
+	if string(got) != `{"computers":[{"address":"192.168.1.50","clipboard":false,"name":"GYOMU90","port":3389},{"address":"pc1.office.lan","clipboard":false,"name":"dev-box","port":3390}]}` {
 		t.Fatalf("set: %s", got)
 	}
 	if rev() == before {
 		t.Fatal("a feature change did not bump the revision")
 	}
-	// the clipboard closed for one computer: kept as given, left out where it was not said
-	closed := []map[string]any{{"name": "GYOMU90", "address": "192.168.1.50", "no_clipboard": true}, {"name": "dev-box", "address": "pc1.office.lan", "port": 3390, "no_clipboard": false}, {"name": "third", "address": "192.168.1.51"}}
-	u = r.ok("PATCH", "/v1/users/alice", map[string]any{"features": map[string]any{"computers": closed}})
-	if got, _ = json.Marshal(u["features"]); string(got) != `{"computers":[{"address":"192.168.1.50","name":"GYOMU90","no_clipboard":true,"port":3389},{"address":"pc1.office.lan","name":"dev-box","no_clipboard":false,"port":3390},{"address":"192.168.1.51","name":"third","port":3389}]}` {
-		t.Fatalf("no_clipboard: %s", got)
+	// the clipboard: open only where it was said, and always kept (false where it was not said)
+	open := []map[string]any{{"name": "GYOMU90", "address": "192.168.1.50", "clipboard": true}, {"name": "dev-box", "address": "pc1.office.lan", "port": 3390, "clipboard": false}, {"name": "third", "address": "192.168.1.51"}}
+	u = r.ok("PATCH", "/v1/users/alice", map[string]any{"features": map[string]any{"computers": open}})
+	if got, _ = json.Marshal(u["features"]); string(got) != `{"computers":[{"address":"192.168.1.50","clipboard":true,"name":"GYOMU90","port":3389},{"address":"pc1.office.lan","clipboard":false,"name":"dev-box","port":3390},{"address":"192.168.1.51","clipboard":false,"name":"third","port":3389}]}` {
+		t.Fatalf("clipboard: %s", got)
 	}
-	if code, out, _ := r.call("PATCH", "/v1/users/alice", "", map[string]any{"features": map[string]any{"computers": []map[string]any{{"name": "A", "address": "10.0.0.1", "no_clipboard": "yes"}}}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "row 1: no_clipboard: true or false") {
-		t.Fatalf("no_clipboard as text: %d %v", code, out)
+	if code, out, _ := r.call("PATCH", "/v1/users/alice", "", map[string]any{"features": map[string]any{"computers": []map[string]any{{"name": "A", "address": "10.0.0.1", "clipboard": "yes"}}}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "row 1: clipboard: true or false") {
+		t.Fatalf("clipboard as text: %d %v", code, out)
+	}
+	// the older form is no field any more
+	if code, out, _ := r.call("PATCH", "/v1/users/alice", "", map[string]any{"features": map[string]any{"computers": []map[string]any{{"name": "A", "address": "10.0.0.1", "no_clipboard": true}}}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "no_clipboard: no such field") {
+		t.Fatalf("no_clipboard: %d %v", code, out)
 	}
 	r.ok("PATCH", "/v1/users/alice", map[string]any{"features": map[string]any{"computers": pcs}})
 	// checks: each says where; a refused value changes nothing
@@ -284,5 +288,31 @@ func TestFeatureEmployee(t *testing.T) {
 		if m := f.(map[string]any); m["name"] == "employee" && m["users_with_data"] != float64(2) {
 			t.Fatalf("accounts with values: %v", m["users_with_data"])
 		}
+	}
+}
+
+// Rows kept by an older version (no_clipboard) are turned over when the state is read: every
+// computer keeps what it had, and a row already in the new form is left alone.
+func TestTurnClipboard(t *testing.T) {
+	st, err := ParseState([]byte(`{"users":{"alice":{"features":{"computers":[
+		{"name":"a","address":"192.0.2.1","port":3389,"no_clipboard":true},
+		{"name":"b","address":"192.0.2.2","port":3389,"no_clipboard":false},
+		{"name":"c","address":"192.0.2.3","port":3389},
+		{"name":"d","address":"192.0.2.4","port":3389,"clipboard":false}]}}}}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `[{"address":"192.0.2.1","clipboard":false,"name":"a","port":3389},{"address":"192.0.2.2","clipboard":true,"name":"b","port":3389},{"address":"192.0.2.3","clipboard":true,"name":"c","port":3389},{"address":"192.0.2.4","clipboard":false,"name":"d","port":3389}]`
+	if got := string(st.Users["alice"].Features["computers"]); got != want {
+		t.Fatalf("turned: %s", got)
+	}
+	again, err := ParseState(st.Marshal())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rows []map[string]any
+	json.Unmarshal(again.Users["alice"].Features["computers"], &rows)
+	if got, _ := json.Marshal(rows); string(got) != want {
+		t.Fatalf("read again: %s", got)
 	}
 }

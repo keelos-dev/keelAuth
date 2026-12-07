@@ -107,8 +107,10 @@ var featureDefs = []*FeatureDef{
 			{Name: "address", Title: Text{"en": "Address", "zh": "地址", "ja": "アドレス"}, Type: "host", Required: true},
 			{Name: "port", Title: Text{"en": "Port", "zh": "端口", "ja": "ポート"}, Type: "port", Default: 3389},
 			// what a Remote Desktop Gateway's device redirection settings are: the gateway
-			// passes it on and the client keeps to it (not opened: text and files both)
-			{Name: "no_clipboard", Title: Text{"en": "No clipboard", "zh": "禁止剪贴板", "ja": "クリップボード禁止"}, Type: "bool"},
+			// passes it on and the client keeps to it (text and files both). Not ticked = no
+			// clipboard, and always kept, so a gateway can tell a row of this form from an
+			// older server's (no_clipboard, the other way round; state.go turns those over)
+			{Name: "clipboard", Title: Text{"en": "Allow clipboard", "zh": "允许剪贴板", "ja": "クリップボード許可"}, Type: "bool", Default: false},
 		},
 	},
 	// employee and names (docs/02 §10.4): the fields are inetOrgPerson's (RFC 2798) and, for the

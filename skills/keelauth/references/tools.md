@@ -115,12 +115,12 @@ office computers a person may reach from home through the gateway. Off by defaul
 replaces anna's list (port defaults to 3389; `null` clears it). Answer:
 
 ```json
-{"name": "anna", "features": {"computers": [{"address": "192.168.1.50", "name": "GYOMU90", "port": 3389}]}}
+{"name": "anna", "features": {"computers": [{"address": "192.168.1.50", "clipboard": false, "name": "GYOMU90", "port": 3389}]}}
 ```
 
-A row may carry `"no_clipboard": true`: the client then opens no clipboard (text or files) with that
-computer. As with a Remote Desktop Gateway's device redirection settings, it is the client that
-keeps to it.
+A row may carry `"clipboard": true`: the client may then use the clipboard (text and files) with that
+computer. Left out it is kept as `false`: no clipboard. As with a Remote Desktop Gateway's device
+redirection settings, it is the client that keeps to it.
 
 A bad row is refused as a whole, e.g. `error: computers row 1: address: not an IPv4 address or host name`.
 

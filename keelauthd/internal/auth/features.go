@@ -44,7 +44,10 @@ type FieldDef struct {
 	LDAP string `json:"ldap,omitempty"`
 	// List: a column of the user list (and, for a choice, a filter there).
 	List bool `json:"list,omitempty"`
-	re   *regexp.Regexp
+	// Options: a choice's options when the program gives them (what a client of the value
+	// understands, as a computer's kind); none = the admin's (FeatureConf), Settings → Modules.
+	Options []FeatureOption `json:"options,omitempty"`
+	re      *regexp.Regexp
 }
 
 // LDAPJoin is an LDAP attribute put together from several fields, a space between them.
@@ -111,6 +114,16 @@ var featureDefs = []*FeatureDef{
 			// clipboard, and always kept, so a gateway can tell a row of this form from an
 			// older server's (no_clipboard, the other way round; state.go turns those over)
 			{Name: "clipboard", Title: Text{"en": "Allow clipboard", "zh": "允许剪贴板", "ja": "クリップボード許可"}, Type: "bool", Default: false},
+			// how the client opens it (user, 2026-12-16: "类型可以设置么？比如https转发、ssh"): the
+			// gateway passes it on (ChinasoftTokyo telework/portal keelauth.py). Empty = as the
+			// port says, as before there was this field: 22 a shell, anything else a remote
+			// desktop. No default, so a row kept before stays as it was
+			{Name: "kind", Title: Text{"en": "Type", "zh": "类型", "ja": "種類"}, Type: "choice", Options: []FeatureOption{
+				{Code: "rdp", Title: Text{"en": "Remote Desktop", "zh": "远程桌面", "ja": "リモート デスクトップ"}},
+				{Code: "ssh", Title: Text{"en": "SSH (terminal)", "zh": "SSH（终端）", "ja": "SSH (ターミナル)"}},
+				{Code: "https", Title: Text{"en": "Web page (HTTPS)", "zh": "网页（HTTPS）", "ja": "Web ページ (HTTPS)"}},
+				{Code: "http", Title: Text{"en": "Web page (HTTP)", "zh": "网页（HTTP）", "ja": "Web ページ (HTTP)"}},
+			}},
 		},
 	},
 	// employee and names (docs/02 §10.4): the fields are inetOrgPerson's (RFC 2798) and, for the
@@ -380,7 +393,7 @@ func (f *FeatureDef) checkConf(st *State, r map[string]any) error {
 		}
 		if fd.Type == "choice" {
 			codes := []string{}
-			for _, o := range c.Options[fd.Name] {
+			for _, o := range fd.choices(c) {
 				codes = append(codes, o.Code)
 			}
 			switch {
@@ -540,9 +553,22 @@ func (s *Server) getFeatures(r *http.Request) (any, error) {
 	return map[string]any{"features": out}, nil
 }
 
+// choices: a choice field's options, the program's or else the admin's.
+func (fd *FieldDef) choices(c *FeatureConf) []FeatureOption {
+	if len(fd.Options) > 0 {
+		return fd.Options
+	}
+	return c.Options[fd.Name]
+}
+
+// adminChoice: a choice whose options are the admin's to set.
+func (fd *FieldDef) adminChoice() bool {
+	return fd.Type == "choice" && len(fd.Options) == 0
+}
+
 // configurable: the module has settings of the admin's (options, a length).
 func (f *FeatureDef) configurable() bool {
-	return slices.ContainsFunc(f.Fields, func(fd FieldDef) bool { return fd.Type == "choice" || fd.AdminLen })
+	return slices.ContainsFunc(f.Fields, func(fd FieldDef) bool { return fd.adminChoice() || fd.AdminLen })
 }
 
 // featureConfOut: the settings with every configurable field present.
@@ -550,7 +576,7 @@ func (s *Server) featureConfOut(f *FeatureDef) map[string]any {
 	c := s.State().featureConf(f.Name)
 	opts, lens := map[string][]FeatureOption{}, map[string]int{}
 	for _, fd := range f.Fields {
-		if fd.Type == "choice" {
+		if fd.adminChoice() {
 			opts[fd.Name] = append([]FeatureOption{}, c.Options[fd.Name]...)
 		}
 		if fd.AdminLen {
@@ -583,8 +609,8 @@ func (s *Server) putFeatureConf(r *http.Request) (any, error) {
 		return nil
 	}
 	for name, opts := range req.Options {
-		if fd := field(name); fd == nil || fd.Type != "choice" {
-			return nil, bad("%s: %s is not a choice field", f.Name, name)
+		if fd := field(name); fd == nil || !fd.adminChoice() {
+			return nil, bad("%s: %s is not a choice field whose options are set here", f.Name, name)
 		}
 		seen := map[string]bool{}
 		for i := range opts {

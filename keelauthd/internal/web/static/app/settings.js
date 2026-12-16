@@ -195,7 +195,7 @@ function FeatureConf({ f, onClose, onDone }) {
     ${f.fields.filter((fd) => fd.admin_len).map((fd) => html`<label>${t("featconf.len", featText(fd.title))}
       <input type="number" min="1" max=${fd.max || undefined} placeholder=${t("featconf.anylen")} value=${len[fd.name] ?? ""} onInput=${(e) => setLen((l) => ({ ...l, [fd.name]: e.target.value }))} />
       <span class="muted small">${t("featconf.lenhint")}</span></label>`)}
-    ${f.fields.filter((fd) => fd.type === "choice").map((fd) => { const v = opts[fd.name] || [];
+    ${f.fields.filter((fd) => fd.type === "choice" && !(fd.options && fd.options.length)).map((fd) => { const v = opts[fd.name] || [];
       return html`<fieldset class="hn-g feat"><legend>${t("featconf.options", featText(fd.title))}</legend><p class="muted small">${t("featconf.codehint")}</p>
         ${v.length ? html`<table class="data plain feat-rows"><thead><tr><th>${t("featconf.code")}</th>${langs.map(([, n]) => html`<th>${n}</th>`)}<th></th></tr></thead>
           <tbody>${v.map((o, i) => html`<tr><td><input type="text" required pattern="[a-z][a-z0-9_\\-]{0,31}" spellcheck="false" autocapitalize="off" value=${o.code} onInput=${(e) => setOpt(fd.name, i, (x) => ({ ...x, code: e.target.value }))} /></td>

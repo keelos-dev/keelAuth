@@ -810,6 +810,13 @@ details.inline[open] span { display: block; margin-top: 2px; }
 fieldset.feat table.feat-rows input { width: 100%; min-width: 6em; box-sizing: border-box; }
 fieldset.feat { margin-top: 8px; }
 fieldset.feat table.feat-rows button { white-space: nowrap; }
+/* a module with rows (computers: name, address, port, clipboard, type, remove) does not fit 520 px:
+   such a dialog is wider, and short cells (a number, a tick) stay narrow */
+dialog.form-dialog:has(table.feat-rows) { width: min(820px, calc(100vw - 32px)); }
+fieldset.feat table.feat-rows select { width: 100%; min-width: 12em; box-sizing: border-box; }
+fieldset.feat table.feat-rows input[type=number] { min-width: 4.5em; }
+fieldset.feat table.feat-rows input[type=checkbox] { width: auto; min-width: 0; }
+fieldset.feat table.feat-rows td:has(> input[type=checkbox]) { text-align: center; }
 .aud-bar select { height: 28px; box-sizing: border-box; font-size: 13px; }
 
 /* services: who each is for (docs/05 §1.10) */

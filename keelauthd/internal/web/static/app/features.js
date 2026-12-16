@@ -6,8 +6,9 @@ import { getLang, t } from "./i18n.js";
 
 // featText: a declaration's text in the page's language
 export const featText = (x) => (x && (x[getLang()] || x.en)) || "";
-// a choice field's options (the admin's, Settings → Modules) and what one is called
-export const featOptions = (f, fd) => ((f.conf || {}).options || {})[fd.name] || [];
+// a choice field's options (keelauthd's own for some, else the admin's, Settings → Modules) and
+// what one is called
+export const featOptions = (f, fd) => (fd.options && fd.options.length ? fd.options : ((f.conf || {}).options || {})[fd.name] || []);
 export const optTitle = (o) => featText(o.title) || o.code;
 // featCell: a one-row module's value of a user, as the lists show it ("" = none)
 export function featCell(u, f, fd) {

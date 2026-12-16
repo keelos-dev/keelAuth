@@ -316,3 +316,24 @@ func TestTurnClipboard(t *testing.T) {
 		t.Fatalf("read again: %s", got)
 	}
 }
+
+// A computer's kind (user, 2026-12-16): the program's own options, which the admin neither
+// needs to set nor can; none = as the port says (the gateway's), so rows from before stay.
+func TestFeatureComputerKind(t *testing.T) {
+	r, _ := newNativeRig(t)
+	r.ok("POST", "/v1/users", map[string]any{"name": "alice", "password": "orange-kettle-7"})
+	r.ok("PUT", "/v1/modules/computers", map[string]any{"enabled": true})
+	pcs := []map[string]any{{"name": "ESXi", "address": "192.168.1.4", "port": 443, "kind": "https"}, {"name": "PC", "address": "192.168.1.50"}}
+	u := r.ok("PATCH", "/v1/users/alice", map[string]any{"features": map[string]any{"computers": pcs}})
+	got, _ := json.Marshal(u["features"])
+	if string(got) != `{"computers":[{"address":"192.168.1.4","clipboard":false,"kind":"https","name":"ESXi","port":443},{"address":"192.168.1.50","clipboard":false,"name":"PC","port":3389}]}` {
+		t.Fatalf("kinds: %s", got)
+	}
+	bad := []map[string]any{{"name": "X", "address": "10.0.0.1", "kind": "ftp"}}
+	if code, out, _ := r.call("PATCH", "/v1/users/alice", "", map[string]any{"features": map[string]any{"computers": bad}}); code != 400 || !strings.Contains(fmt.Sprint(out["error"]), "is not one of rdp, ssh, https, http") {
+		t.Fatalf("an unknown kind: %d %v", code, out)
+	}
+	if code, out, _ := r.call("PUT", "/v1/features/computers/conf", "", map[string]any{"options": map[string]any{"kind": []map[string]any{{"code": "ftp"}}}}); code != 400 {
+		t.Fatalf("the program's options set by the admin: %d %v", code, out)
+	}
+}

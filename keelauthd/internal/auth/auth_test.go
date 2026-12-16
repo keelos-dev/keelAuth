@@ -291,6 +291,14 @@ func TestGroupsAndLastAdmin(t *testing.T) {
 	if strings.Contains(r.authorize(), "ben") || !strings.Contains(r.authorize(), "anna") {
 		t.Errorf("radius group:\n%s", r.authorize())
 	}
+	// ben through a group nested in office (docs/10 §4)
+	r.ok("POST", "/v1/groups", map[string]any{"name": "dept-b", "members": []string{"ben"}})
+	r.ok("POST", "/v1/groups/office/members", map[string]any{"add": []string{"dept-b"}})
+	if !strings.Contains(r.authorize(), "ben") {
+		t.Errorf("radius group nested:\n%s", r.authorize())
+	}
+	r.ok("POST", "/v1/groups/office/members", map[string]any{"remove": []string{"dept-b"}})
+	r.ok("DELETE", "/v1/groups/dept-b", nil)
 	if code, _, _ := r.call("DELETE", "/v1/groups/office", "", nil); code != 409 {
 		t.Errorf("deleting the RADIUS group: %d", code)
 	}

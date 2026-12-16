@@ -26,12 +26,21 @@ func (d ldapDir) BaseDN() string { return BaseDN(d.s.State().Domain) }
 func (d ldapDir) Domain() string { return d.s.State().Domain }
 
 // flat is the groups with nested membership flattened: each group's persons, and each
-// person's groups.
+// person's groups. On an engine error all three are nil (callers that must not take that as
+// "no members", like the sync, call flattenGroups on groups they read themselves).
 func (d ldapDir) flat() (groups []engine.Group, members map[string][]string, memberOf map[string][]string) {
 	gs, err := d.s.Eng.Groups()
 	if err != nil {
 		return nil, nil, nil
 	}
+	members, memberOf = flattenGroups(gs)
+	return gs, members, memberOf
+}
+
+// flattenGroups: for each group the persons in it directly or through member_groups at any
+// depth, and for each person the groups so reached; both sorted, without duplicates; a loop
+// of groups ends where it comes back.
+func flattenGroups(gs []engine.Group) (members map[string][]string, memberOf map[string][]string) {
 	byName := map[string]*engine.Group{}
 	for i := range gs {
 		byName[gs[i].Name] = &gs[i]
@@ -61,7 +70,33 @@ func (d ldapDir) flat() (groups []engine.Group, members map[string][]string, mem
 			memberOf[m] = append(memberOf[m], gs[i].Name)
 		}
 	}
-	return gs, members, memberOf
+	for m := range memberOf {
+		sort.Strings(memberOf[m])
+		memberOf[m] = dedup(memberOf[m])
+	}
+	return members, memberOf
+}
+
+// groupsWith is a person's groups, direct and through nesting: the engine's direct ones
+// joined with memberOf from flattenGroups (sorted, no duplicates, never nil).
+func groupsWith(direct []string, memberOf map[string][]string, name string) []string {
+	out := append(append([]string{}, direct...), memberOf[name]...)
+	sort.Strings(out)
+	return dedup(out)
+}
+
+// nestedGroupsOf is groupsWith for one person, reading the groups now; on an engine error
+// the direct groups as before (a lookup for a login, not a list another system copies).
+func (s *Server) nestedGroupsOf(name string, direct []string) []string {
+	gs, err := s.Eng.Groups()
+	if err != nil {
+		if direct == nil {
+			return []string{}
+		}
+		return direct
+	}
+	_, memberOf := flattenGroups(gs)
+	return groupsWith(direct, memberOf, name)
 }
 
 func dedup(xs []string) []string {

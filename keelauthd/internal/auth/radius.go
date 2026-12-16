@@ -42,8 +42,9 @@ func (s *Server) radiusOut() (map[string]any, error) {
 	}
 	users, missing := 0, []string{}
 	if us, err := s.Eng.Users(); err == nil {
+		_, _, memberOf := ldapDir{s}.flat()
 		for _, u := range us {
-			if !u.Enabled || u.Name == BindAccount || (st.Radius.Group != "" && !contains(u.Groups, st.Radius.Group)) {
+			if !u.Enabled || u.Name == BindAccount || (st.Radius.Group != "" && !contains(groupsWith(u.Groups, memberOf, u.Name), st.Radius.Group)) {
 				continue
 			}
 			if d := st.Users[u.Name]; d != nil && d.NT != "" {

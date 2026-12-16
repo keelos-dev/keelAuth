@@ -127,7 +127,7 @@ func (s *Server) postSyncVerify(r *http.Request) (any, error) {
 	s.sessions.ok(name)
 	s.Log.Printf("verify %s for %s: ok", name, who)
 	rec("")
-	out := verifyOut{Name: u.Name, DisplayName: u.DisplayName, Groups: u.Groups, TOTP: asked, TOTPSetAt: s.totpSetAt(u.Name)}
+	out := verifyOut{Name: u.Name, DisplayName: u.DisplayName, Groups: s.nestedGroupsOf(u.Name, u.Groups), TOTP: asked, TOTPSetAt: s.totpSetAt(u.Name)}
 	if out.Groups == nil {
 		out.Groups = []string{}
 	}
@@ -204,7 +204,7 @@ func (s *Server) postSyncVerifyCode(r *http.Request) (any, error) {
 	s.sessions.ok(name)
 	s.Log.Printf("verify code %s for sync key %s: ok", name, key.Name)
 	rec("")
-	out := verifyOut{Name: u.Name, DisplayName: u.DisplayName, Groups: u.Groups, TOTP: true, TOTPSetAt: s.totpSetAt(u.Name)}
+	out := verifyOut{Name: u.Name, DisplayName: u.DisplayName, Groups: s.nestedGroupsOf(u.Name, u.Groups), TOTP: true, TOTPSetAt: s.totpSetAt(u.Name)}
 	if out.Groups == nil {
 		out.Groups = []string{}
 	}

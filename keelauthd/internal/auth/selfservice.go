@@ -147,16 +147,13 @@ func (s *Server) selfStatus(name string, key *Token) (any, error) {
 		return nil, err
 	}
 	minLen, strength := s.State().PasswordPolicy()
-	out := map[string]any{"name": u.Name, "display_name": u.DisplayName, "groups": u.Groups,
+	out := map[string]any{"name": u.Name, "display_name": u.DisplayName, "groups": s.nestedGroupsOf(u.Name, u.Groups),
 		"totp": s.totpNeeded(name), "totp_set_at": s.totpSetAt(name), "must_change": false, "password_set_at": "",
 		"needs": s.selfNeeds(name, key), "password_rules": map[string]any{"min_length": minLen, "strength": strength}}
 	// phone_module: the application may offer "enrol your phone"; phones: the ones this person has
 	out["phone_module"], out["phones"] = s.moduleOn("phone"), s.selfPhones(name)
 	if key != nil && len(key.Features) > 0 {
 		out["features"] = s.featureValues(name, key.Features)
-	}
-	if u.Groups == nil {
-		out["groups"] = []string{}
 	}
 	if d := s.State().Users[name]; d != nil {
 		out["must_change"], out["password_set_at"] = d.MustChange, d.SetAt

@@ -2,6 +2,7 @@ package auth
 
 import (
 	"net/http"
+	"slices"
 	"strconv"
 )
 
@@ -67,6 +68,10 @@ func (s *Server) getSyncAccounts(r *http.Request) (any, error) {
 	if err != nil {
 		return nil, err
 	}
+	// nested groups are given flattened (docs/10): a group's members are every person in it
+	// at any depth, a person's groups every group so reached; a NAS or mail server copies
+	// these lists and knows nothing of nesting
+	members, memberOf := flattenGroups(gs)
 	users := []SyncUser{}
 	ac := s.accessChecker()
 	consumer := consumerOfSync(caller(r))
@@ -85,15 +90,12 @@ func (s *Server) getSyncAccounts(r *http.Request) (any, error) {
 		if u.Name == BindAccount || (consumer != "" && !ac.allowed(u.Name, consumer)) {
 			continue
 		}
-		su := SyncUser{Name: u.Name, DisplayName: u.DisplayName, UID: u.UID, Enabled: u.Enabled, Groups: u.Groups, Mail: u.Mail, Addresses: ac.addresses(u.Name), TOTP: s.totpNeeded(u.Name), TOTPSetAt: s.totpSetAt(u.Name)}
+		su := SyncUser{Name: u.Name, DisplayName: u.DisplayName, UID: u.UID, Enabled: u.Enabled, Groups: groupsWith(u.Groups, memberOf, u.Name), Mail: u.Mail, Addresses: ac.addresses(u.Name), TOTP: s.totpNeeded(u.Name), TOTPSetAt: s.totpSetAt(u.Name)}
 		if n := s.native(); n != nil && secrets {
 			su.PasswordHash = n.PasswordHash(u.Name)
 		}
 		if key != nil && len(key.Features) > 0 {
 			su.Features = s.featureValues(u.Name, key.Features)
-		}
-		if su.Groups == nil {
-			su.Groups = []string{}
 		}
 		if phones {
 			l := byUser[u.Name]
@@ -116,8 +118,11 @@ func (s *Server) getSyncAccounts(r *http.Request) (any, error) {
 	}
 	groups := []SyncGroup{}
 	for i := range gs {
-		g := groupOut(&gs[i])
-		groups = append(groups, SyncGroup{Name: g.Name, GID: g.GID, Members: g.Members})
+		ms := slices.DeleteFunc(slices.Clone(members[gs[i].Name]), func(x string) bool { return x == BindAccount })
+		if ms == nil {
+			ms = []string{}
+		}
+		groups = append(groups, SyncGroup{Name: gs[i].Name, GID: gs[i].GID, Members: ms})
 	}
 	out := map[string]any{"revision": st.Revision, "domain": st.Domain, "users": users, "groups": groups, "mail_domains": mailDomainsOf(st), "secrets": secrets}
 	if phones {

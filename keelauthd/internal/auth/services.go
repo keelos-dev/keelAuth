@@ -409,11 +409,12 @@ func (s *Server) RadiusFiles(st *State, users []engine.User) (clients, authorize
 	a.WriteString(generatedMark)
 	names := []string{}
 	ac := s.accessChecker()
+	_, _, memberOf := ldapDir{s}.flat() // the RADIUS group counts people nested in it too
 	for _, u := range users {
 		if !u.Enabled || u.Name == BindAccount || !ac.allowed(u.Name, AccessWiFi) {
 			continue
 		}
-		if st.Radius.Group != "" && !contains(u.Groups, st.Radius.Group) {
+		if st.Radius.Group != "" && !contains(groupsWith(u.Groups, memberOf, u.Name), st.Radius.Group) {
 			continue
 		}
 		d := st.Users[u.Name]

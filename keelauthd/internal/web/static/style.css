@@ -333,13 +333,6 @@ table.data tr.stale td { color: var(--muted); }
 .nowrap { flex-wrap: nowrap; }
 .actions .btn { margin: 0; }
 input.short { min-width: 0; width: 130px; padding: 4px 6px; }
-dialog.form-dialog { border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 12px 14px; width: min(520px, calc(100vw - 32px)); }
-dialog.form-dialog::backdrop { background: rgba(0, 0, 0, .45); }
-/* something to read (ui.js Dialog wide: a guest's config.json, its logs): as large as the window allows, the text scrolls inside */
-dialog.form-dialog.wide { width: min(1100px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
-dialog.form-dialog.wide pre.code { height: calc(100dvh - 190px); max-height: none; }
-dialog.form-dialog.wide .row-head { margin: 0 0 8px; }
-.dlg-foot { justify-content: flex-end; margin-top: 10px; }
 form.stack { flex-direction: column; flex-wrap: nowrap; gap: 10px; }
 form.stack label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 form.stack input, form.stack select { color: var(--fg); }
@@ -564,12 +557,7 @@ table.data.pci tr.click { cursor: default; }
   table.data.pci td[data-l]::before { display: block; margin: 6px 0 0; font-size: 12px; }
   table.data.pci td.grp { max-width: none; }
 }
-/* the page's own confirm/prompt (ui.js ask, askText) */
-dialog.ask { border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 14px 16px; width: min(460px, calc(100vw - 32px)); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
 dialog.ask::backdrop { background: rgba(0,0,0,.35); }
-dialog.ask p { margin: 0 0 14px; line-height: 1.5; }
-dialog.ask input { width: 100%; box-sizing: border-box; margin-bottom: 14px; padding: 7px 9px; }
-dialog.ask .actions { display: flex; justify-content: flex-end; gap: 10px; }
 /* the CPU map (app/cpus.js, docs/48) */
 .cpu-nodes { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 10px; }
 .cpu-node { border: 1px solid var(--line); padding: 6px 10px; }

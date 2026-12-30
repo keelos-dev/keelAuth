@@ -36,7 +36,7 @@ export function Shown({ title, rows, note, onClose }) {
 }
 
 // svcLabel: what a service (GET v1/consumers) is called.
-export const svcLabel = (c) => c.kind === "smb" ? t("users.acc.smb") : c.kind === "ldap" ? t("users.acc.ldap") : c.kind === "wifi" ? t("users.acc.wifi") : c.kind === "oidc" ? t("users.acc.oidc", c.name) : c.name;
+export const svcLabel = (c) => c.kind === "smb" ? t("users.acc.smb") : c.kind === "ldap" ? t("users.acc.ldap") : c.kind === "wifi" ? t("users.acc.wifi") : c.kind === "meeting" ? t("users.acc.meeting") : c.kind === "oidc" ? t("users.acc.oidc", c.name) : c.name;
 // Services: what the account has now and through what (GET v1/users "services"): its group,
 // "every account", or a ticked mail domain. An account with a mailbox only shows just that.
 const viaText = (v) => (v === "*" ? t("users.svc.all") : v === "tick" ? t("users.svc.tick") : t("users.svc.group", v));
@@ -98,10 +98,15 @@ function EditUser({ user, groups, consumers, domains, features, onClose, onDone 
   const [f, setF] = useState({ display_name: user.display_name, mail: user.mail, groups: user.groups, must_change: user.must_change, mail_domains: user.mail_domains || [],
     features: JSON.parse(JSON.stringify(user.features || {})) });
   const set = (k) => (e) => { const v = e.target.type === "checkbox" ? e.target.checked : e.target.value; setF((f) => ({ ...f, [k]: v })); };
+  // Only what was changed here is sent. The list this dialog was opened from may be old: the
+  // person may have replaced the initial password since, and a must_change sent back as it
+  // was read would ask them for a new password again.
+  const [was] = useState(() => JSON.stringify(f));
   const save = async () => {
-    const body = { ...f };
-    if (!Object.keys(body.features).length) delete body.features;
-    await api("PATCH", "v1/users/" + enc(user.name), body); onDone();
+    const before = JSON.parse(was), body = {};
+    for (const k of Object.keys(f)) if (JSON.stringify(f[k]) !== JSON.stringify(before[k])) body[k] = f[k];
+    if (Object.keys(body).length) await api("PATCH", "v1/users/" + enc(user.name), body);
+    onDone();
   };
   return html`<${FormDialog} title=${t("users.edit", user.name)} submit=${t("save")} onSubmit=${save} onClose=${onClose}>
     <label>${t("users.display")}<input type="text" value=${f.display_name} onInput=${set("display_name")} /></label>
@@ -213,6 +218,6 @@ export function Users() {
     ${dlg && dlg.kind === "reset" && html`<${ResetPassword} user=${dlg.user} onClose=${close}
       onDone=${(pw) => { load(); setTimeout(() => setDlg(pw ? { kind: "shown", user: dlg.user, pw } : null)); if (!pw) toast(t("users.pwset")); }} />`}
     ${dlg && dlg.kind === "shown" && html`<${Shown} title=${t("users.pwfor", dlg.user.name)} rows=${[[t("users.name"), dlg.user.name], [t("users.password"), dlg.pw]]}
-      note=${t("users.pwonce")} onClose=${close} />`}
+      note=${t("users.pwonce")} onClose=${() => { close(); load(); }} />`}
   </div>`;
 }

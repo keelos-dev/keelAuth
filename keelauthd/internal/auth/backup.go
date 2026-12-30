@@ -213,6 +213,11 @@ func reseal(st *State, from, to *secret.Box) error {
 			return err
 		}
 	}
+	if st.Meeting != nil && st.Meeting.Secret != "" { // the meeting server's key (meetingmod.go)
+		if err := re(&st.Meeting.Secret); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

@@ -1,0 +1,52 @@
+/* kit.css: the looks of kit.js (Dialog, FormDialog, ask, Reveal). The one source is keelOS's
+   keel/internal/web/static/kit.css; products with a page of their own carry a copy their build
+   checks against it. Only what kit.js draws goes here, with the page's own variables (--line, --card, --fg,
+   --muted, --code-bg); a product's style.css comes after it and may add to it. */
+dialog.form-dialog { border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 0; width: min(520px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); }
+dialog.form-dialog[open] { display: flex; flex-direction: column; }
+dialog.form-dialog:focus { outline: none; }
+dialog.form-dialog::backdrop { background: rgba(0, 0, 0, .45); }
+/* kit.js Dialog: a title bar with the × at its right (user 2026-10-07), it stays while the body scrolls */
+.dlg-head { display: flex; align-items: center; gap: 8px; padding: 4px 4px 4px 14px; min-height: 36px; box-sizing: border-box; border-bottom: 1px solid var(--line); background: var(--code-bg); flex: none; }
+.dlg-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 14px; overflow-wrap: anywhere; }
+button.dlg-x { flex: none; width: 28px; height: 28px; padding: 0; border: 0; border-radius: 0; background: none; color: var(--muted); font-size: 20px; line-height: 1; cursor: pointer; }
+button.dlg-x:hover:not(:disabled) { background: var(--line); color: var(--fg); }
+.dlg-body { padding: 12px 14px; overflow: auto; min-height: 0; flex: 1 1 auto; }
+/* a form's Save/Cancel stay at the bottom edge while a long form scrolls */
+.dlg-body .dlg-actions { position: sticky; bottom: -12px; background: var(--card); padding: 6px 0 12px; margin-bottom: -12px; z-index: 1; }
+/* something to read (kit.js Dialog wide: a guest's config.json, its logs): as large as the window allows, the text scrolls inside */
+dialog.form-dialog.wide { width: min(1100px, calc(100vw - 32px)); }
+/* kit.js Dialog moves (title bar) and resizes (edges, corners) on wide screens (user 2026-12-21) */
+dialog.form-dialog { box-sizing: border-box; }
+.dlg-rs { position: absolute; z-index: 3; display: none; }
+@media (min-width: 640px) {
+  dialog.form-dialog .dlg-head { cursor: move; user-select: none; touch-action: none; }
+  dialog.form-dialog .dlg-head .dlg-x { cursor: pointer; }
+  .dlg-rs { display: block; touch-action: none; }
+}
+.dlg-rs[data-dir=n] { top: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.dlg-rs[data-dir=s] { bottom: 0; left: 8px; right: 8px; height: 5px; cursor: ns-resize; }
+.dlg-rs[data-dir=e] { right: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.dlg-rs[data-dir=w] { left: 0; top: 8px; bottom: 8px; width: 5px; cursor: ew-resize; }
+.dlg-rs[data-dir=ne] { top: 0; right: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.dlg-rs[data-dir=sw] { bottom: 0; left: 0; width: 10px; height: 10px; cursor: nesw-resize; }
+.dlg-rs[data-dir=nw] { top: 0; left: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+.dlg-rs[data-dir=se] { bottom: 0; right: 0; width: 10px; height: 10px; cursor: nwse-resize; }
+dialog.form-dialog.wide:has(> .dlg-body > pre.code) { height: calc(100dvh - 32px); }
+dialog.form-dialog.wide .dlg-body:has(> pre.code) { display: flex; flex-direction: column; }
+dialog.form-dialog.wide .dlg-body > pre.code { flex: 1 1 auto; min-height: 120px; height: auto; max-height: none; }
+dialog.form-dialog.wide .row-head { margin: 0 0 8px; }
+/* Reveal (kit.js): a block that replaces its spinner opens from no height to its own, so what is
+   below slides down instead of jumping (user 2026-10-26; 0.25 s was too quick to notice); clipped
+   only while it opens */
+.reveal { display: grid; grid-template-rows: 1fr; animation: reveal-open .45s cubic-bezier(.2, .7, .3, 1); }
+.reveal > * { min-height: 0; min-width: 0; animation: reveal-clip .45s; } /* min-width: a wide table in a card must scroll in its .table-wrap, not widen the page (a phone then shrinks the whole page) */
+@keyframes reveal-open { from { grid-template-rows: 0fr; opacity: 0; } to { grid-template-rows: 1fr; opacity: 1; } }
+@keyframes reveal-clip { from, to { overflow: hidden; } }
+@media (prefers-reduced-motion: reduce) { .reveal, .reveal > * { animation: none; } }
+/* the page's own confirm/prompt (kit.js ask, askText) */
+dialog.ask { border: 1px solid var(--line); background: var(--card); color: var(--fg); padding: 14px 16px; width: min(460px, calc(100vw - 32px)); box-shadow: 0 10px 30px rgba(0,0,0,.25); }
+dialog.ask::backdrop { background: rgba(0,0,0,.35); }
+dialog.ask p { margin: 0 0 14px; line-height: 1.5; }
+dialog.ask input { width: 100%; box-sizing: border-box; margin-bottom: 14px; padding: 7px 9px; }
+dialog.ask .actions { display: flex; justify-content: flex-end; gap: 10px; }

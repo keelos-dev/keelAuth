@@ -98,6 +98,9 @@ type Token struct {
 	// Phones: a sync key that is given the enrolled phones' public keys, for a system that
 	// checks a phone's signature itself (sync.go, docs/04 §8); not by default.
 	Phones bool `json:"phones,omitempty"`
+	// Meeting: a sync key whose front end may ask for a meeting in a person's name
+	// (POST /v1/sync/meeting, meetingmod.go, docs/02 §9.9); not by default.
+	Meeting bool `json:"meeting,omitempty"`
 }
 
 // State is keelauthd's own data. Accounts themselves are in the engine.
@@ -159,6 +162,8 @@ type State struct {
 	// SelfServiceNote: what keelAuth's page tells them then ("" = the default text). docs/02 §9.5.
 	SelfServiceWhere string `json:"self_service_where,omitempty"`
 	SelfServiceNote  string `json:"self_service_note,omitempty"`
+	// Meeting: the meeting module's settings (meetingmod.go, docs/02 §9.9); nil = not set up.
+	Meeting *MeetingConf `json:"meeting,omitempty"`
 	// OIDCRoles: per SSO application, what its groups mean there, as the application told us
 	// (keelOS: keel-admins = admin…, PUT /v1/oidc/{name}/roles); the page shows them and offers
 	// to make the missing groups

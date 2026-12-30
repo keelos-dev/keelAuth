@@ -141,6 +141,7 @@ function Modules() {
   const [d, setD] = useState(null);
   const [fs, setFs] = useState([]); // the feature modules' declarations (features.go)
   const [conf, setConf] = useState(null); // the feature module whose settings dialog is open
+  const [meet, setMeet] = useState(false); // the meeting module's settings dialog is open
   const load = () => Promise.all([api("GET", "v1/modules"), api("GET", "v1/features").catch(() => ({}))])
     .then(([x, f]) => { setD(x.modules); setFs(f.features || []); }).catch(fail);
   useEffect(() => { load(); const id = setInterval(load, 5000); return () => clearInterval(id); }, []);
@@ -163,7 +164,7 @@ function Modules() {
     <table class="data plain"><thead><tr><th>${t("mod.module")}</th><th>${t("mod.what")}</th><th>${t("mod.ports")}</th><th>${t("mod.state")}</th><th></th></tr></thead><tbody>
       ${d.filter((m) => m.kind !== "feature").map((m) => html`<tr key=${m.name}><td>${t("mod." + m.name)}</td><td class="muted">${t("mod." + m.name + ".for")}</td>
         <td class="mono">${m.ports.join(", ")}</td><td>${state(m)}</td>
-        <td class="actions">${m.fixed ? html`<span class="muted small">${t("mod.fixed")}</span>`
+        <td class="actions">${m.name === "meeting" && html`<button class="btn" onClick=${() => setMeet(true)}>${t("mod.conf")}</button> `}${m.fixed ? html`<span class="muted small">${t("mod.fixed")}</span>`
           : html`<button class="btn" onClick=${() => flip(m)}>${m.enabled ? t("mod.disable") : t("mod.enable")}</button>`}</td></tr>`)}
     </tbody></table>
     <p class="muted small">${t("mod.note")}</p>
@@ -176,7 +177,34 @@ function Modules() {
           ${!m.enabled && f.users_with_data > 0 && html` <button class="btn danger" onClick=${() => wipe(f)}>${t("mod.deldata")}</button>`}</td></tr>`; })}
     </tbody></table>`}
     ${conf && html`<${FeatureConf} f=${conf} onClose=${() => setConf(null)} onDone=${load} />`}
+    ${meet && html`<${MeetingConf} onClose=${() => setMeet(false)} onDone=${load} />`}
   </div>`;
+}
+
+// MeetingConf: the meeting module's settings (GET/PUT v1/meeting, keelauthd meetingmod.go): the
+// meeting page's address and the key pair of the meeting server. The secret is never shown:
+// left empty, the one there stays.
+function MeetingConf({ onClose, onDone }) {
+  const [f, setF] = useState(null);
+  useEffect(() => { api("GET", "v1/meeting").then((x) => setF({ url: x.url, api_key: x.api_key, api_secret: "", hours: x.hours, lobby: x.lobby, secret_set: x.secret_set })).catch((e) => { fail(e); onClose(); }); }, []);
+  if (!f) return null;
+  const set = (k) => (e) => { const v = e.target.type === "checkbox" ? e.target.checked : e.target.value; setF((f) => ({ ...f, [k]: v })); };
+  const save = async () => {
+    const body = { url: f.url.trim(), api_key: f.api_key.trim(), hours: Number(f.hours), lobby: f.lobby };
+    if (f.api_secret.trim()) body.api_secret = f.api_secret.trim();
+    await api("PUT", "v1/meeting", body);
+    onDone();
+  };
+  return html`<${FormDialog} title=${t("meet.title")} submit=${t("save")} onSubmit=${save} onClose=${onClose}>
+    <label>${t("meet.url")}<input type="url" required maxlength="200" placeholder="https://meet.example.co.jp" spellcheck="false" value=${f.url} onInput=${set("url")} />
+      <span class="muted small">${t("meet.urlhint")}</span></label>
+    <label>${t("meet.key")}<input type="text" required maxlength="64" spellcheck="false" autocapitalize="off" autocomplete="off" value=${f.api_key} onInput=${set("api_key")} /></label>
+    <label>${t("meet.secret")}<input type="password" required=${!f.secret_set} minlength="32" maxlength="128" autocomplete="new-password" placeholder=${f.secret_set ? t("meet.secretkeep") : ""} value=${f.api_secret} onInput=${set("api_secret")} />
+      <span class="muted small">${t("meet.secrethint")}</span></label>
+    <label>${t("meet.hours")}<input type="number" required min="1" max="168" value=${f.hours} onInput=${set("hours")} /></label>
+    <label class="check"><input type="checkbox" checked=${f.lobby} onChange=${set("lobby")} /> ${t("meet.lobby")}</label>
+    <p class="muted small">${t("meet.note")}</p>
+  <//>`;
 }
 
 // FeatureConf: a feature module's settings (PUT v1/features/{name}/conf): the fixed length of its
@@ -223,11 +251,11 @@ function NewToken({ title, onClose, onDone, path, scopes }) {
 // NewSyncKey: a sync key with whose accounts it is given (its group), whether it gets their
 // password hashes, and whether a login through it needs the authenticator app's code.
 function NewSyncKey({ onClose, onDone }) {
-  const [f, setF] = useState({ name: "", group: "", all: false, secrets: true, require_totp: false, self_service: false, phones: false, features: [] });
+  const [f, setF] = useState({ name: "", group: "", all: false, secrets: true, require_totp: false, self_service: false, phones: false, meeting: false, features: [] });
   const [feats, setFeats] = useState([]);
   useEffect(() => { api("GET", "v1/features").then((x) => setFeats((x.features || []).filter((y) => y.enabled))).catch(() => {}); }, []);
   const set = (k) => (e) => { const v = e.target.type === "checkbox" ? e.target.checked : e.target.value; setF((f) => ({ ...f, [k]: v })); };
-  const save = async () => onDone(await api("POST", "v1/sync/keys", { name: f.name.trim(), group: f.all ? "" : f.group.trim(), all: f.all, secrets: f.secrets, require_totp: f.require_totp, self_service: f.self_service, phones: f.phones, features: f.features }));
+  const save = async () => onDone(await api("POST", "v1/sync/keys", { name: f.name.trim(), group: f.all ? "" : f.group.trim(), all: f.all, secrets: f.secrets, require_totp: f.require_totp, self_service: f.self_service, phones: f.phones, meeting: f.meeting, features: f.features }));
   return html`<${FormDialog} title=${t("sync.new")} submit=${t("tok.make")} onSubmit=${save} onClose=${onClose}>
     <label>${t("tok.name")}<input type="text" required maxlength="64" value=${f.name} onInput=${set("name")} />
       <span class="muted small">${t("tok.namehint")}</span></label>
@@ -238,6 +266,7 @@ function NewSyncKey({ onClose, onDone }) {
     <label class="check"><input type="checkbox" checked=${f.require_totp} onChange=${set("require_totp")} /> ${t("sync.totp")}</label>
     <label class="check"><input type="checkbox" checked=${f.self_service} onChange=${set("self_service")} /> ${t("sync.self")}</label>
     <label class="check"><input type="checkbox" checked=${f.phones} onChange=${set("phones")} /> ${t("sync.phones")}</label>
+    <label class="check"><input type="checkbox" checked=${f.meeting} onChange=${set("meeting")} /> ${t("sync.meeting")}</label>
     ${feats.length > 0 && html`<p class="muted small">${t("sync.features")}</p>${feats.map((x) => html`<label class="check"><input type="checkbox" checked=${f.features.includes(x.name)}
       onChange=${(e) => setF((f) => ({ ...f, features: e.target.checked ? [...f.features, x.name] : f.features.filter((n) => n !== x.name) }))} /> ${featText(x.title)}</label>`)}`}
   <//>`;

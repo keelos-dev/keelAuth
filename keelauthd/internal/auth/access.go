@@ -41,6 +41,9 @@ const (
 	accessOIDC = "oidc:"
 	accessSync = "sync:"
 
+	// AccessMeeting: starting a meeting (meetingmod.go). Joining one needs no service.
+	AccessMeeting = "meeting"
+
 	// everyAccount in ServiceGroups: the service is open to every account, by choice.
 	everyAccount = "*"
 )
@@ -56,7 +59,7 @@ const (
 // Consumer is one service accounts can be allowed into.
 type Consumer struct {
 	ID   string `json:"id"`
-	Kind string `json:"kind"` // smb, ldap, wifi, oidc, sync
+	Kind string `json:"kind"` // smb, ldap, wifi, meeting, oidc, sync
 	Name string `json:"name"` // what to show
 	// Scope: who it is for: "none" (nobody yet), "group" (the members of Group), "all" (every
 	// account), "ticks" (a mail server without a group: accounts with a domain ticked).
@@ -112,6 +115,9 @@ func (s *Server) Consumers() []Consumer {
 	}
 	if s.moduleOn("radius") {
 		out = append(out, Consumer{ID: AccessWiFi, Kind: "wifi", Name: "Wi-Fi", Suggest: "wifi"})
+	}
+	if s.moduleOn("meeting") {
+		out = append(out, Consumer{ID: AccessMeeting, Kind: "meeting", Name: "keelMeet", Suggest: "meeting"})
 	}
 	if cs, err := s.Eng.OAuth2s(); err == nil && s.moduleOn("oidc") {
 		for _, c := range cs {

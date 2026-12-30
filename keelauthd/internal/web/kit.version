@@ -1,0 +1,4 @@
+# keelOS's kit, copied by tools/kit/sync.sh: change it in keelOS and sync, not here (TestKitCopy).
+keelOS fc31a9ff09c6
+36195387f8b23234d269cb72745faf19a0b388b8685425a07f302ff607c6b947  static/app/kit.js
+28045ffdee873d0274ee9e271cc726a50816d8d6717e9034e55194458498bf1a  static/kit.css

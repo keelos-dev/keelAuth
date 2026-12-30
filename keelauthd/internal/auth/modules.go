@@ -21,7 +21,7 @@ type moduleDef struct {
 }
 
 // (the feature modules are added by features.go's init)
-var moduleDefs = []moduleDef{{"ldap", true, true, false}, {"oidc", true, true, false}, {"radius", true, false, false}, {"phone", false, false, false}, {"totp", false, false, false}}
+var moduleDefs = []moduleDef{{"ldap", true, true, false}, {"oidc", true, true, false}, {"radius", true, false, false}, {"phone", false, false, false}, {"totp", false, false, false}, {"meeting", false, false, false}}
 
 func findModule(name string) (moduleDef, bool) {
 	for _, d := range moduleDefs {
@@ -121,6 +121,13 @@ func (s *Server) Modules(svc map[string]error) []ModuleOut {
 			case d.Name == "radius":
 				err = svc["radiusd"]
 				up = err == nil
+			case d.Name == "meeting":
+				// nothing of its own runs: it is up when it knows the meeting server
+				if _, _, ok := s.meetingConf(); ok {
+					up = true
+				} else {
+					err = errMeetingNotSet
+				}
 			default: // Kanidm's
 				err = svc["kanidmd"]
 				up = err == nil && s.engineReady()

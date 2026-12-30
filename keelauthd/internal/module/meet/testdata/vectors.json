@@ -1,0 +1,29 @@
+{
+ "comment": "What tokens.py makes of these inputs. keelAuth's meeting module (Go) must make the same three notes of them, byte for byte: names here are ASCII without <, > and &, where both JSON writers agree (docs/tokens.md).",
+ "api_key": "APIkeelmeettest",
+ "api_secret": "0123456789abcdef0123456789abcdef0123456789abcdef",
+ "room": "m-abcdefghjkmnpqrstuvw",
+ "now": 1800000000,
+ "expires": 1800003600,
+ "invite_key_hex": "86d756b787a1fe479e247fdbff4fafd288aa1f324368e2cccba39af79c7be79e",
+ "invite": {
+  "lobby": true,
+  "host": "Yamada Taro",
+  "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE4MDAwMDM2MDAsImhvc3QiOiJZYW1hZGEgVGFybyIsImlzcyI6IkFQSWtlZWxtZWV0dGVzdCIsImtlZWxtZWV0IjoiaW52aXRlIiwibG9iYnkiOnRydWUsIm5iZiI6MTgwMDAwMDAwMCwicm9vbSI6Im0tYWJjZGVmZ2hqa21ucHFyc3R1dncifQ.Pb9hAOmkruDOPL_MoO7xgvFNG0WD1NW2KGbHgpmw8ng"
+ },
+ "host_token": {
+  "identity": "u:yamada",
+  "name": "Yamada Taro",
+  "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE4MDAwMDM2MDAsImlzcyI6IkFQSWtlZWxtZWV0dGVzdCIsImp0aSI6InU6eWFtYWRhIiwibWV0YWRhdGEiOiJ7XCJyb2xlXCI6XCJob3N0XCJ9IiwibmFtZSI6IllhbWFkYSBUYXJvIiwibmJmIjoxODAwMDAwMDAwLCJzdWIiOiJ1OnlhbWFkYSIsInZpZGVvIjp7ImNhblB1Ymxpc2giOnRydWUsImNhblB1Ymxpc2hEYXRhIjp0cnVlLCJjYW5TdWJzY3JpYmUiOnRydWUsInJvb20iOiJtLWFiY2RlZmdoamttbnBxcnN0dXZ3Iiwicm9vbUFkbWluIjp0cnVlLCJyb29tSm9pbiI6dHJ1ZX19.GPalM8Q1hX_kdiAl7msDnfcsGWH-c9eGvs-RykfZJqs"
+ },
+ "member_token": {
+  "identity": "u:suzuki",
+  "name": "Suzuki Hanako",
+  "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE4MDAwMDM2MDAsImlzcyI6IkFQSWtlZWxtZWV0dGVzdCIsImp0aSI6InU6c3V6dWtpIiwibWV0YWRhdGEiOiJ7XCJyb2xlXCI6XCJtZW1iZXJcIn0iLCJuYW1lIjoiU3V6dWtpIEhhbmFrbyIsIm5iZiI6MTgwMDAwMDAwMCwic3ViIjoidTpzdXp1a2kiLCJ2aWRlbyI6eyJjYW5QdWJsaXNoIjp0cnVlLCJjYW5QdWJsaXNoRGF0YSI6dHJ1ZSwiY2FuU3Vic2NyaWJlIjp0cnVlLCJyb29tIjoibS1hYmNkZWZnaGprbW5wcXJzdHV2dyIsInJvb21Kb2luIjp0cnVlfX0.W_75fiKPUHAM6tWVPGVXtc9dGyNjTstiQSzHug9Z994"
+ },
+ "waiting_guest_token": {
+  "identity": "g:0011223344556677",
+  "name": "Guest One",
+  "value": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJleHAiOjE4MDAwMDM2MDAsImlzcyI6IkFQSWtlZWxtZWV0dGVzdCIsImp0aSI6Imc6MDAxMTIyMzM0NDU1NjY3NyIsIm1ldGFkYXRhIjoie1wicm9sZVwiOlwiZ3Vlc3RcIn0iLCJuYW1lIjoiR3Vlc3QgT25lIiwibmJmIjoxODAwMDAwMDAwLCJzdWIiOiJnOjAwMTEyMjMzNDQ1NTY2NzciLCJ2aWRlbyI6eyJjYW5QdWJsaXNoIjpmYWxzZSwiY2FuUHVibGlzaERhdGEiOmZhbHNlLCJjYW5TdWJzY3JpYmUiOmZhbHNlLCJyb29tIjoibS1hYmNkZWZnaGprbW5wcXJzdHV2dyIsInJvb21Kb2luIjp0cnVlfX0.Y_fzw-hi74-PFKcUiEGq28l8NH6vS9svvAEDB5YQ0mI"
+ }
+}
